@@ -166,6 +166,39 @@ describe("reschedule path", () => {
     ).resolves.toMatchObject({ booking: { status: "confirmed" } });
   });
 
+  it("releases a sent reminder when the booking moves to a new time", async () => {
+    // A reminder already went out for the old start. After the move the
+    // reminder job must see the booking as un-reminded again, or the invitee
+    // never hears about the new time.
+    const now = new Date();
+    const [first, second] = await openSlots(now, 2);
+    const id = await createConfirmed(first);
+    await prisma.booking.update({
+      where: { id },
+      data: { reminderSentAt: now },
+    });
+
+    await rescheduleBooking(id, { startUtc: second, timezone: "UTC" }, now);
+
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt).toBeNull();
+  });
+
+  it("keeps a sent reminder when rescheduled onto the same instant", async () => {
+    const now = new Date();
+    const [slot] = await openSlots(now, 1);
+    const id = await createConfirmed(slot);
+    await prisma.booking.update({
+      where: { id },
+      data: { reminderSentAt: now },
+    });
+
+    await rescheduleBooking(id, { startUtc: slot, timezone: "UTC" }, now);
+
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt?.toISOString()).toBe(now.toISOString());
+  });
+
   it("rejects rescheduling a cancelled booking", async () => {
     const now = new Date();
     const [slot, other] = await openSlots(now, 2);
