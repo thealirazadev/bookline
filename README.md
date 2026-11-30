@@ -90,9 +90,11 @@ rationale lives in `docs/architecture.md` and `docs/decisions.md`.
   reworks the event type's questions. Rejected: rendering answers by joining to the current
   questions, which would silently rewrite or drop history on any later edit.
 - **The reminder scheduler runs in-process and assumes one long-running server.** `instrumentation.ts`
-  starts a 60-second loop that claims due reminders with a single atomic
-  `UPDATE ... WHERE reminderSentAt IS NULL`, so a double fire is harmless. Trade-off: this assumes a
-  single always-on process. A serverless or multi-instance deploy would instead hit
+  starts a 60-second loop that leases due reminders with a single atomic
+  `UPDATE ... FOR UPDATE SKIP LOCKED`, so a double fire is harmless. A reminder is marked sent only
+  after the mailer accepts it; a crash mid-send is recovered when the 10-minute lease lapses, and a
+  failed send is retried with exponential backoff (1 to 30 minutes) until the booking starts.
+  Trade-off: this assumes a single always-on process. A serverless or multi-instance deploy would instead hit
   `npm run reminders:once` from an external cron - supported, and the documented path for that shape.
 
 ## Requirements

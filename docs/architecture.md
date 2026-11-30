@@ -49,11 +49,13 @@
 ### Reminders
 
 12. `instrumentation.ts` starts a 60-second interval loop (Node runtime, dev and self-hosted
-    single-instance deploys). Each tick claims due reminders with an atomic
-    `UPDATE ... WHERE reminder_sent_at IS NULL`-style write, then sends one reminder email per
-    claimed booking. Claim-before-send makes a double-fire harmless. Trade-off: this assumes one
-    long-running server process; a serverless deploy would need an external cron hitting a
-    protected route instead - documented, out of scope for v1.
+    single-instance deploys). Each tick leases due reminders in batches with an atomic
+    `UPDATE ... FOR UPDATE SKIP LOCKED` write that sets `reminderNextAttemptAt` ten minutes ahead,
+    then sends one reminder email per leased booking and only then sets `reminderSentAt`. The lease
+    makes a double-fire harmless and a crash mid-send recoverable (at-least-once delivery); a failed
+    send moves `reminderNextAttemptAt` out with exponential backoff, 1 to 30 minutes, until the
+    booking starts. Trade-off: this assumes one long-running server process; a serverless deploy
+    would need an external cron hitting a protected route instead - documented, out of scope for v1.
 
 ```
 Visitor browser                         Host browser
@@ -298,7 +300,9 @@ Booking {
   cancelledAt      DateTime?
   cancelReason     String?
   cancelledBy      String?             // 'invitee' | 'host'
-  reminderSentAt   DateTime?           // claim marker for the reminder job
+  reminderSentAt   DateTime?           // set once the reminder was accepted by the mailer
+  reminderAttempts Int                 // failed reminder sends since the last success
+  reminderNextAttemptAt DateTime?      // lease of an in-flight send, or retry backoff
   createdAt / updatedAt
 }
 
