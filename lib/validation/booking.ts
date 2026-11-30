@@ -6,7 +6,7 @@ import {
   slugSchema,
   timezoneSchema,
 } from "./common";
-import { LONG_TEXT_MAX } from "./eventType";
+import { LONG_TEXT_MAX, MAX_QUESTIONS } from "./eventType";
 
 export const availabilityQuerySchema = z.object({
   eventType: slugSchema,
@@ -32,8 +32,14 @@ export const createBookingSchema = z.object({
   timezone: timezoneSchema,
   // Answers keyed by intake-question id. The wire ceiling is the longest
   // allowed answer; per-question rules (required, choice, exact cap) run in
-  // createBooking against the event type's questions.
-  answers: z.record(z.string(), z.string().max(LONG_TEXT_MAX)).optional(),
+  // createBooking against the event type's questions. An event type has at
+  // most MAX_QUESTIONS questions, so more keys than that can only be junk.
+  answers: z
+    .record(z.string().max(64), z.string().max(LONG_TEXT_MAX))
+    .refine((answers) => Object.keys(answers).length <= MAX_QUESTIONS, {
+      message: `Send at most ${MAX_QUESTIONS} answers.`,
+    })
+    .optional(),
 });
 
 export const rescheduleSchema = z.object({
