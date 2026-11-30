@@ -12,6 +12,20 @@ const runtimeSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive(),
   SMTP_USER: z.string().default(""),
   SMTP_PASS: z.string().default(""),
+  // Unset (or empty) lets Nodemailer pick: implicit TLS on 465, STARTTLS
+  // otherwise. "true"/"false" force it.
+  SMTP_SECURE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => (value === undefined ? undefined : value === "true")),
+  ),
+  // Upper bound for connecting, the server greeting and socket inactivity.
+  SMTP_TIMEOUT_MS: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().positive().default(10_000),
+  ),
   MAIL_FROM: z.string().min(1),
 });
 
