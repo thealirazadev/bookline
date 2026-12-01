@@ -27,9 +27,9 @@ Knowing what is and is not a boundary makes reports easier to triage.
   changed even with a valid token. Treat the emailed link as a secret.
 - **The iCal feed URL is a bearer token.** `/api/ical/<feedToken>` is authorized solely by a
   256-bit random token on the host row, and the feed contains invitee names and email addresses.
-  Anyone with the URL can read the host's confirmed bookings. Unknown tokens get a bare 404. There
-  is currently no self-service rotation: rotating a leaked feed token means updating the
-  `Host.feedToken` column.
+  Anyone with the URL can read the host's confirmed bookings. Unknown tokens get a bare 404. If the
+  URL leaks, the host can revoke it with "Reset feed URL" on the settings page
+  (`POST /api/host/feed-token`), which issues a new token and makes the old URL 404 immediately.
 - **Host authentication** is an Auth.js credentials login (bcrypt) with a JWT session cookie.
   `middleware.ts` guards `/dashboard`, `/api/event-types/*`, and `/api/host/*`; every host route
   additionally re-checks ownership server-side rather than trusting an id from the request.

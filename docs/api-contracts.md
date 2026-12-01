@@ -283,6 +283,13 @@ windows on the same weekday -> 400 `VALIDATION_ERROR`. Response echoes the store
 - `GET /api/host/blackouts`, `POST /api/host/blackouts` (`{ "date": "2026-08-20" }`),
   `DELETE /api/host/blackouts/[id]`. Duplicate date -> 400.
 
+### Calendar feed
+
+- `POST /api/host/feed-token` - no body. Replaces the host's feed token with a new random 256-bit
+  value and returns `{ "feedUrl": "https://.../api/ical/<new token>" }`. The old feed URL returns
+  404 from that moment; subscribed calendars must be re-subscribed with the new URL. The settings
+  page exposes this as "Reset feed URL" behind a confirmation.
+
 ### Host bookings
 
 - Dashboard reads go through server components (`lib/queries/bookings.ts`), not a JSON route.

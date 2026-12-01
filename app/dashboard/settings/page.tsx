@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { CopyField } from "@/components/dashboard/CopyField";
+import { FeedUrlPanel } from "@/components/dashboard/FeedUrlPanel";
 import { env } from "@/lib/env";
+import { feedUrl } from "@/lib/queries/feedToken";
 import { getSessionHost } from "@/lib/queries/host";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +10,6 @@ export default async function SettingsPage() {
   const host = await getSessionHost();
   if (!host) redirect("/login");
 
-  const feedUrl = `${env.APP_BASE_URL.replace(/\/$/, "")}/api/ical/${host.feedToken}`;
 
   return (
     <section className="flex max-w-2xl flex-col gap-6">
@@ -35,8 +35,9 @@ export default async function SettingsPage() {
         <p className="mt-1 mb-3 text-sm text-fg-muted">
           Subscribe any calendar app to this read-only feed of your confirmed
           bookings. Keep the URL private; anyone with it can see your bookings.
+          If it leaks, reset it to revoke the old URL.
         </p>
-        <CopyField label="iCal feed URL" value={feedUrl} />
+        <FeedUrlPanel initialUrl={feedUrl(env.APP_BASE_URL, host.feedToken)} />
       </div>
     </section>
   );
