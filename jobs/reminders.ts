@@ -6,12 +6,36 @@ import { logger } from "@/lib/logger";
 import { loadBookingContext } from "@/lib/queries/bookings";
 import { manageUrl } from "@/lib/tokens";
 
-async function sendReminderFor(bookingId: string): Promise<boolean> {
+/** How long a claimed reminder is held before another run may take it over. */
+export const REMINDER_LEASE_MS = 10 * 60_000;
+/** First retry delay after a failed send; doubles per failure up to the cap. */
+export const REMINDER_RETRY_BASE_MS = 60_000;
+export const REMINDER_RETRY_MAX_MS = 30 * 60_000;
+/** Reminders claimed per statement, so a backlog is worked in bounded leases. */
+export const REMINDER_BATCH_SIZE = 50;
+
+/**
+ * Delay before the next attempt after `failures` consecutive failed sends:
+ * 1, 2, 4, 8, 16, then 30 minutes. Retries stop on their own once the booking
+ * starts, because only future bookings are ever claimed.
+ */
+export function reminderRetryDelayMs(failures: number): number {
+  const exponent = Math.max(0, failures - 1);
+  return Math.min(
+    REMINDER_RETRY_BASE_MS * 2 ** Math.min(exponent, 30),
+    REMINDER_RETRY_MAX_MS,
+  );
+}
+
+type SendOutcome = "sent" | "failed" | "skipped";
+
+async function sendReminderFor(bookingId: string): Promise<SendOutcome> {
   const booking = await loadBookingContext(bookingId);
-  if (!booking) return false;
+  // Cancelled (or deleted) between the claim and here: nothing to remind.
+  if (!booking || booking.status !== "confirmed") return "skipped";
 
   const url = manageUrl(env.APP_BASE_URL, booking.id, env.LINK_TOKEN_SECRET);
-  return sendReminderEmail({
+  const ok = await sendReminderEmail({
     icsUid: booking.icsUid,
     icsSequence: booking.icsSequence,
     eventTypeName: booking.eventType.name,
@@ -29,43 +53,121 @@ async function sendReminderFor(bookingId: string): Promise<boolean> {
     },
     manageUrl: url,
   });
+  return ok ? "sent" : "failed";
+}
+
+interface ClaimedReminder {
+  id: string;
+  reminderAttempts: number;
 }
 
 /**
- * Claim and send due reminders. The claim is a single atomic UPDATE that sets
- * reminderSentAt while it is still NULL, so a concurrent run (or a double fire)
- * can never claim the same booking twice. A failed send releases the claim so
- * the next tick retries.
+ * Lease up to one batch of due reminders. A row is claimable while it has no
+ * reminderSentAt and its reminderNextAttemptAt (lease or backoff) has passed.
+ * SKIP LOCKED plus the re-checked WHERE means two concurrent runs never lease
+ * the same row; the lease is a timestamp, so a process that dies mid-send only
+ * delays that reminder until the lease runs out instead of losing it.
+ */
+async function claimBatch(now: Date): Promise<ClaimedReminder[]> {
+  const leaseUntil = new Date(now.getTime() + REMINDER_LEASE_MS);
+  return prisma.$queryRaw<ClaimedReminder[]>`
+    WITH due AS (
+      SELECT b.id
+      FROM "Booking" AS b
+      JOIN "EventType" AS e ON e.id = b."eventTypeId"
+      WHERE b."reminderSentAt" IS NULL
+        AND (b."reminderNextAttemptAt" IS NULL OR b."reminderNextAttemptAt" <= ${now})
+        AND b.status = 'confirmed'
+        AND e."reminderLeadMin" > 0
+        AND b."startUtc" > ${now}
+        AND b."startUtc" <= ${now} + make_interval(mins => e."reminderLeadMin")
+      ORDER BY b."startUtc"
+      LIMIT ${REMINDER_BATCH_SIZE}
+      FOR UPDATE OF b SKIP LOCKED
+    )
+    UPDATE "Booking" AS b
+    SET "reminderNextAttemptAt" = ${leaseUntil}
+    FROM due
+    WHERE b.id = due.id
+    RETURNING b.id, b."reminderAttempts"
+  `;
+}
+
+async function markSent(id: string, at: Date): Promise<void> {
+  await prisma.booking.updateMany({
+    where: { id, reminderSentAt: null },
+    data: {
+      reminderSentAt: at,
+      reminderAttempts: 0,
+      reminderNextAttemptAt: null,
+    },
+  });
+}
+
+async function scheduleRetry(claim: ClaimedReminder, now: Date): Promise<Date> {
+  const failures = claim.reminderAttempts + 1;
+  const nextAttemptAt = new Date(
+    now.getTime() + reminderRetryDelayMs(failures),
+  );
+  await prisma.booking.updateMany({
+    where: { id: claim.id, reminderSentAt: null },
+    data: { reminderAttempts: failures, reminderNextAttemptAt: nextAttemptAt },
+  });
+  return nextAttemptAt;
+}
+
+/**
+ * Lease and send due reminders, batch by batch. Delivery is at-least-once: a
+ * reminder is marked sent only after the mailer accepts it. A failed send (or
+ * any error while handling one booking) is pushed back with exponential
+ * backoff rather than retried every tick, and never stops the rest of the
+ * batch. A crash between the lease and the mark leaves the row leased, so the
+ * first run after the lease expires picks it up again.
  */
 export async function runReminders(now: Date = new Date()): Promise<number> {
-  const claimed = await prisma.$queryRaw<Array<{ id: string }>>`
-    UPDATE "Booking" AS b
-    SET "reminderSentAt" = ${now}
-    FROM "EventType" AS e
-    WHERE b."eventTypeId" = e.id
-      AND b."reminderSentAt" IS NULL
-      AND b.status = 'confirmed'
-      AND e."reminderLeadMin" > 0
-      AND b."startUtc" > ${now}
-      AND b."startUtc" <= ${now} + make_interval(mins => e."reminderLeadMin")
-    RETURNING b.id
-  `;
-
   let sent = 0;
-  for (const { id } of claimed) {
-    const ok = await sendReminderFor(id);
-    if (ok) {
-      sent += 1;
-      logger.info({ event: "reminder.sent", bookingId: id });
-    } else {
-      await prisma.booking.update({
-        where: { id },
-        data: { reminderSentAt: null },
-      });
-      logger.warn({ event: "reminder.retry", bookingId: id });
+  // Each booking is claimed at most once per run, so the loop ends even if
+  // every send in a batch fails (failed rows are pushed into the future).
+  for (;;) {
+    const claimed = await claimBatch(now);
+    for (const claim of claimed) {
+      let outcome: SendOutcome;
+      try {
+        outcome = await sendReminderFor(claim.id);
+      } catch (error) {
+        logger.error({
+          event: "reminder.error",
+          bookingId: claim.id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        outcome = "failed";
+      }
+
+      try {
+        if (outcome === "sent") {
+          await markSent(claim.id, now);
+          sent += 1;
+          logger.info({ event: "reminder.sent", bookingId: claim.id });
+        } else if (outcome === "failed") {
+          const nextAttemptAt = await scheduleRetry(claim, now);
+          logger.warn({
+            event: "reminder.retry",
+            bookingId: claim.id,
+            attempt: claim.reminderAttempts + 1,
+            nextAttemptAt: nextAttemptAt.toISOString(),
+          });
+        }
+      } catch (error) {
+        // The lease still stands, so the row is retried once it expires.
+        logger.error({
+          event: "reminder.state_error",
+          bookingId: claim.id,
+          message: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
+    if (claimed.length < REMINDER_BATCH_SIZE) return sent;
   }
-  return sent;
 }
 
 let running = false;
@@ -91,7 +193,10 @@ export function startReminderLoop(): void {
 }
 
 // Allow `tsx jobs/reminders.ts` (npm run reminders:once) to run one pass.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   runReminders()
     .then((count) => {
       logger.info({ event: "reminder.once", code: `SENT_${count}` });

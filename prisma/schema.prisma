@@ -106,25 +106,31 @@ model BlackoutDate {
 }
 
 model Booking {
-  id              String    @id @default(cuid())
-  hostId          String
-  eventTypeId     String
-  inviteeName     String
-  inviteeEmail    String
-  inviteeTimezone String
-  startUtc        DateTime  @db.Timestamptz(3)
-  endUtc          DateTime  @db.Timestamptz(3)
-  blockStartUtc   DateTime  @db.Timestamptz(3)
-  blockEndUtc     DateTime  @db.Timestamptz(3)
-  status          String    @default("confirmed")
-  icsUid          String    @unique
-  icsSequence     Int       @default(0)
-  cancelledAt     DateTime? @db.Timestamptz(3)
-  cancelReason    String?
-  cancelledBy     String?
-  reminderSentAt  DateTime? @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  id                    String    @id @default(cuid())
+  hostId                String
+  eventTypeId           String
+  inviteeName           String
+  inviteeEmail          String
+  inviteeTimezone       String
+  startUtc              DateTime  @db.Timestamptz(3)
+  endUtc                DateTime  @db.Timestamptz(3)
+  blockStartUtc         DateTime  @db.Timestamptz(3)
+  blockEndUtc           DateTime  @db.Timestamptz(3)
+  status                String    @default("confirmed")
+  icsUid                String    @unique
+  icsSequence           Int       @default(0)
+  cancelledAt           DateTime? @db.Timestamptz(3)
+  cancelReason          String?
+  cancelledBy           String?
+  reminderSentAt        DateTime? @db.Timestamptz(3)
+  // Reminder delivery state. While reminderSentAt is NULL, a future
+  // reminderNextAttemptAt is either the lease of an in-flight send or the
+  // backoff before the next retry; reminderAttempts counts failed tries since
+  // the last successful send and drives that backoff.
+  reminderAttempts      Int       @default(0)
+  reminderNextAttemptAt DateTime? @db.Timestamptz(3)
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
   host      Host           @relation(fields: [hostId], references: [id], onDelete: Cascade)
   eventType EventType      @relation(fields: [eventTypeId], references: [id], onDelete: Restrict)

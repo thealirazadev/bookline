@@ -153,3 +153,24 @@ the one deliberate deviation is stated and peer checking stays on everywhere els
 both are overridden under `next`. npm applies a new override only on a full re-resolve of the
 lockfile, not on a plain `npm install` over an existing one. Auth.js also needs `trustHost: true`
 for a self-hosted `next start` deploy, or every `/api/auth/*` call fails with UntrustedHost.
+
+## 14. Reminder claims are leases, retried with backoff
+
+This replaces the crash trade-off described in section 11. The original claim wrote
+`reminderSentAt` before the send, so a process that died between the claim and the send, or a
+database error part-way through a batch, left rows marked as reminded that never were. And a
+failed send was released for the very next tick, so an SMTP outage was retried every 60 seconds
+for every due booking.
+
+`runReminders` now leases rows instead: one `UPDATE ... FROM (SELECT ... FOR UPDATE SKIP LOCKED
+LIMIT 50)` sets `reminderNextAttemptAt` ten minutes ahead, and `reminderSentAt` is written only
+after the mailer accepts the message. A row is claimable while `reminderSentAt` is NULL and
+`reminderNextAttemptAt` is NULL or past, so a crashed sender's lease simply lapses and the next run
+delivers it. A failed send (or any error while handling one booking, which no longer aborts the
+batch) increments `reminderAttempts` and pushes `reminderNextAttemptAt` out by 1, 2, 4, 8, 16, then
+30 minutes. There is no separate attempt cap: only future bookings are claimed, so retries stop on
+their own when the appointment starts. A successful send resets both retry columns.
+
+The guarantee moves from at-most-once to at-least-once. A duplicate needs a send that the relay
+accepted followed by a crash before the one-row `UPDATE` that marks it, and the lease is far longer
+than a bounded SMTP send; a second reminder in that rare case is a better failure than none.

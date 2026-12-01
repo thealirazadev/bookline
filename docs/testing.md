@@ -54,9 +54,11 @@ Postgres, not in application code:
   reschedule (or a second cancel) fail with `BOOKING_NOT_ACTIONABLE`.
 - ics pipeline - one UID with SEQUENCE 0, 1, 2, 3 and METHOD flipping to CANCEL across create,
   reschedule, reschedule, cancel.
-- Reminder idempotency - concurrent runs send exactly one email, a later run or a restarted process
-  does not resend, and cancelled bookings are never reminded (mailer mocked; the claim is the thing
-  under test).
+- Reminder delivery - concurrent runs send exactly one email, a sent reminder is never resent, a
+  lease left by a crashed sender is recovered once it lapses, failed sends back off exponentially
+  and stop at the booking's start, one failing booking does not block the batch, a backlog larger
+  than one batch drains in one run, and cancelled bookings are never reminded (mailer mocked; the
+  lease is the thing under test).
 - Intake questions - required answers, invalid choices, persistence, and answers in the generated
   .ics.
 - Host credentials and host-initiated cancellation.
