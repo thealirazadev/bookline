@@ -1,6 +1,7 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { env } from "@/lib/env";
 import { logger, redactEmail } from "@/lib/logger";
+import { smtpTransportOptions } from "./transport";
 
 export interface MailAttachment {
   filename: string;
@@ -20,14 +21,7 @@ let transport: Transporter | null = null;
 
 function getTransport(): Transporter {
   if (!transport) {
-    transport = nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT,
-      secure: false,
-      auth: env.SMTP_USER
-        ? { user: env.SMTP_USER, pass: env.SMTP_PASS }
-        : undefined,
-    });
+    transport = nodemailer.createTransport(smtpTransportOptions(env));
   }
   return transport;
 }
