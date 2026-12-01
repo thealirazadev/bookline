@@ -54,7 +54,8 @@ export function BookingConfirmation({
       ) : (
         <p className="mt-4 text-sm text-warning">
           Your booking is confirmed, but we couldn&apos;t send the confirmation
-          email. Keep this link to manage your booking.
+          email yet. We&apos;ll keep trying; in the meantime, keep this link to
+          manage your booking.
         </p>
       )}
 

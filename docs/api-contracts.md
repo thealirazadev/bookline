@@ -125,7 +125,8 @@ dashboard booking detail, the confirmation email, and the `.ics` DESCRIPTION.
 }
 ```
 
-- `emailStatus` is `"sent"` or `"pending"` (SMTP failed; booking stands; failure logged).
+- `emailStatus` is `"sent"` or `"pending"` (SMTP refused at least one copy; the booking stands and
+  the refused copy is retried in the background with backoff).
 - Validation failure -> 400 `VALIDATION_ERROR` with `fields`.
 - Instant no longer passes engine rules (stale list, notice window crossed) -> 422
   `SLOT_UNAVAILABLE`.

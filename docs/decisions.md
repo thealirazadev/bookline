@@ -114,7 +114,12 @@ is kept separate from `AUTH_SECRET` so either can be rotated alone.
 redacted, and returns `false`. A booking that is already committed stands, the response reports
 `emailStatus: "pending"`, and a warning is logged. Throwing would turn an SMTP outage into a 500
 for a booking that actually exists. This is also why CI needs no SMTP server: the DB-backed suites
-run against a dead SMTP port and take the pending path.
+run against a dead SMTP port and take the pending path. "Pending" is not "given up": each refused
+copy of a confirmation, cancellation or reschedule email is queued as an `EmailRetry` row (booking,
+kind, side and SEQUENCE only, never the rendered message or its manage link) and re-sent by
+`jobs/email-retries.ts` with backoff from 1 minute doubling to an hour, 8 attempts in all. The
+retry re-renders from the booking and is dropped when a later change has bumped SEQUENCE, so a
+stale invite never overrides a newer one. `npm run emails:once` runs one pass for cron deploys.
 
 ## 11. Reminders are claimed atomically before they are sent
 
