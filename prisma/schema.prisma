@@ -132,9 +132,10 @@ model Booking {
   createdAt             DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
 
-  host      Host           @relation(fields: [hostId], references: [id], onDelete: Cascade)
-  eventType EventType      @relation(fields: [eventTypeId], references: [id], onDelete: Restrict)
-  answers   IntakeAnswer[]
+  host         Host           @relation(fields: [hostId], references: [id], onDelete: Cascade)
+  eventType    EventType      @relation(fields: [eventTypeId], references: [id], onDelete: Restrict)
+  answers      IntakeAnswer[]
+  emailRetries EmailRetry[]
 
   @@index([hostId, status])
   @@index([eventTypeId])
@@ -158,4 +159,24 @@ model IntakeAnswer {
 
   @@index([bookingId])
   @@index([questionId])
+}
+
+// A booking email (confirmation, cancellation or reschedule) to one side that
+// the relay refused. The message is re-rendered from the booking when retried,
+// and only while the booking still matches the icsSequence it was about, so a
+// later change supersedes it instead of sending stale times.
+model EmailRetry {
+  id            String   @id @default(cuid())
+  bookingId     String
+  kind          String
+  audience      String
+  icsSequence   Int
+  attempts      Int
+  nextAttemptAt DateTime @db.Timestamptz(3)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([bookingId, kind, audience, icsSequence])
+  @@index([nextAttemptAt])
 }

@@ -1,11 +1,13 @@
 import { buildInviteIcs, type InviteBooking } from "@/lib/ics/invite";
 import type { CalendarMethod } from "@/lib/ics/writer";
-import { sendMail, type MailAttachment } from "./mailer";
+import { sendMail, type MailAttachment, type OutgoingMail } from "./mailer";
+import { scheduleEmailRetries } from "./retries";
 import {
   cancellationEmail,
   confirmationEmail,
   reminderEmail,
   rescheduleEmail,
+  type Audience,
   type BookingEmailData,
   type RenderedEmail,
 } from "./templates";
@@ -61,63 +63,79 @@ function icsAttachment(
   };
 }
 
-async function sendBoth(
+/** The booking emails that go to both sides and are retried on failure. */
+export type NotificationKind = "confirmation" | "cancellation" | "reschedule";
+
+/**
+ * Render one side's copy of a booking email, with its .ics attachment. Used
+ * for the first send and, re-rendered from the booking, for every retry.
+ */
+export function renderNotification(
+  kind: NotificationKind,
+  audience: Audience,
   notification: BookingNotification,
-  method: CalendarMethod,
-  invitee: RenderedEmail,
-  host: RenderedEmail,
+  reason?: string,
+): OutgoingMail {
+  const data = emailData(notification);
+  const side = audience === "host" ? notification.host : notification.invitee;
+  let email: RenderedEmail;
+  switch (kind) {
+    case "confirmation":
+      email = confirmationEmail(data, side.timezone, audience);
+      break;
+    case "cancellation":
+      email = cancellationEmail(data, side.timezone, audience, reason);
+      break;
+    case "reschedule":
+      email = rescheduleEmail(data, side.timezone, audience);
+      break;
+  }
+  const method: CalendarMethod = kind === "cancellation" ? "CANCEL" : "REQUEST";
+  return {
+    to: side.email,
+    ...email,
+    attachments: [icsAttachment(notification, method)],
+  };
+}
+
+const AUDIENCES: readonly Audience[] = ["invitee", "host"];
+
+async function sendBoth(
+  kind: NotificationKind,
+  notification: BookingNotification,
+  reason?: string,
 ): Promise<EmailStatus> {
-  const attachment = icsAttachment(notification, method);
-  const results = await Promise.all([
-    sendMail({
-      to: notification.invitee.email,
-      ...invitee,
-      attachments: [attachment],
-    }),
-    sendMail({
-      to: notification.host.email,
-      ...host,
-      attachments: [attachment],
-    }),
-  ]);
-  return results.every(Boolean) ? "sent" : "pending";
+  const results = await Promise.all(
+    AUDIENCES.map((audience) =>
+      sendMail(renderNotification(kind, audience, notification, reason)),
+    ),
+  );
+  const failed = AUDIENCES.filter((_, index) => !results[index]);
+  if (failed.length === 0) return "sent";
+
+  // The booking change is already committed; queue the refused copies so the
+  // retry job delivers them once the relay recovers.
+  await scheduleEmailRetries(kind, notification, failed);
+  return "pending";
 }
 
 export async function sendConfirmationEmails(
   notification: BookingNotification,
 ): Promise<EmailStatus> {
-  const data = emailData(notification);
-  return sendBoth(
-    notification,
-    "REQUEST",
-    confirmationEmail(data, notification.invitee.timezone, "invitee"),
-    confirmationEmail(data, notification.host.timezone, "host"),
-  );
+  return sendBoth("confirmation", notification);
 }
 
 export async function sendCancellationEmails(
   notification: BookingNotification,
   reason?: string,
 ): Promise<EmailStatus> {
-  const data = emailData(notification);
-  return sendBoth(
-    notification,
-    "CANCEL",
-    cancellationEmail(data, notification.invitee.timezone, "invitee", reason),
-    cancellationEmail(data, notification.host.timezone, "host", reason),
-  );
+  return sendBoth("cancellation", notification, reason);
 }
 
 export async function sendRescheduleEmails(
   notification: BookingNotification,
 ): Promise<EmailStatus> {
-  const data = emailData(notification);
-  return sendBoth(
-    notification,
-    "REQUEST",
-    rescheduleEmail(data, notification.invitee.timezone, "invitee"),
-    rescheduleEmail(data, notification.host.timezone, "host"),
-  );
+  return sendBoth("reschedule", notification);
 }
 
 /** Reminder to the invitee only, rendered in their timezone. Returns success. */
