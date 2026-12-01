@@ -29,10 +29,21 @@ export function reminderRetryDelayMs(failures: number): number {
 
 type SendOutcome = "sent" | "failed" | "skipped";
 
-async function sendReminderFor(bookingId: string): Promise<SendOutcome> {
-  const booking = await loadBookingContext(bookingId);
+interface ClaimedReminder {
+  id: string;
+  reminderAttempts: number;
+  /** The start this lease reminds about; every later write is guarded on it. */
+  startUtc: Date;
+}
+
+async function sendReminderFor(claim: ClaimedReminder): Promise<SendOutcome> {
+  const booking = await loadBookingContext(claim.id);
   // Cancelled (or deleted) between the claim and here: nothing to remind.
   if (!booking || booking.status !== "confirmed") return "skipped";
+  // Rescheduled between the claim and here. The reschedule reset the reminder
+  // state for the new start, so the row is claimable again and the reminder
+  // for the new time goes out under that fresh claim, not this stale one.
+  if (booking.startUtc.getTime() !== claim.startUtc.getTime()) return "skipped";
 
   const url = manageUrl(env.APP_BASE_URL, booking.id, env.LINK_TOKEN_SECRET);
   const ok = await sendReminderEmail({
@@ -54,11 +65,6 @@ async function sendReminderFor(bookingId: string): Promise<SendOutcome> {
     manageUrl: url,
   });
   return ok ? "sent" : "failed";
-}
-
-interface ClaimedReminder {
-  id: string;
-  reminderAttempts: number;
 }
 
 /**
@@ -89,19 +95,26 @@ async function claimBatch(now: Date): Promise<ClaimedReminder[]> {
     SET "reminderNextAttemptAt" = ${leaseUntil}
     FROM due
     WHERE b.id = due.id
-    RETURNING b.id, b."reminderAttempts"
+    RETURNING b.id, b."reminderAttempts", b."startUtc"
   `;
 }
 
-async function markSent(id: string, at: Date): Promise<void> {
-  await prisma.booking.updateMany({
-    where: { id, reminderSentAt: null },
+/**
+ * Record delivery. Guarded on the start the reminder was about: if the
+ * booking was rescheduled while the send was in flight, the row now describes
+ * a new time that has not been reminded, so it is left for the next claim.
+ * Returns whether the row was marked.
+ */
+async function markSent(claim: ClaimedReminder, at: Date): Promise<boolean> {
+  const { count } = await prisma.booking.updateMany({
+    where: { id: claim.id, reminderSentAt: null, startUtc: claim.startUtc },
     data: {
       reminderSentAt: at,
       reminderAttempts: 0,
       reminderNextAttemptAt: null,
     },
   });
+  return count > 0;
 }
 
 async function scheduleRetry(claim: ClaimedReminder, now: Date): Promise<Date> {
@@ -109,8 +122,10 @@ async function scheduleRetry(claim: ClaimedReminder, now: Date): Promise<Date> {
   const nextAttemptAt = new Date(
     now.getTime() + reminderRetryDelayMs(failures),
   );
+  // Same guard as markSent: a failure for the old start must not push back
+  // the first attempt for a new one.
   await prisma.booking.updateMany({
-    where: { id: claim.id, reminderSentAt: null },
+    where: { id: claim.id, reminderSentAt: null, startUtc: claim.startUtc },
     data: { reminderAttempts: failures, reminderNextAttemptAt: nextAttemptAt },
   });
   return nextAttemptAt;
@@ -126,14 +141,15 @@ async function scheduleRetry(claim: ClaimedReminder, now: Date): Promise<Date> {
  */
 export async function runReminders(now: Date = new Date()): Promise<number> {
   let sent = 0;
-  // Each booking is claimed at most once per run, so the loop ends even if
-  // every send in a batch fails (failed rows are pushed into the future).
+  // A booking is claimed once per run (again only if a reschedule resets it
+  // mid-run), so the loop ends even if every send in a batch fails: failed
+  // rows are pushed into the future.
   for (;;) {
     const claimed = await claimBatch(now);
     for (const claim of claimed) {
       let outcome: SendOutcome;
       try {
-        outcome = await sendReminderFor(claim.id);
+        outcome = await sendReminderFor(claim);
       } catch (error) {
         logger.error({
           event: "reminder.error",
@@ -145,9 +161,12 @@ export async function runReminders(now: Date = new Date()): Promise<number> {
 
       try {
         if (outcome === "sent") {
-          await markSent(claim.id, now);
+          const marked = await markSent(claim, now);
           sent += 1;
-          logger.info({ event: "reminder.sent", bookingId: claim.id });
+          logger.info({
+            event: marked ? "reminder.sent" : "reminder.superseded",
+            bookingId: claim.id,
+          });
         } else if (outcome === "failed") {
           const nextAttemptAt = await scheduleRetry(claim, now);
           logger.warn({

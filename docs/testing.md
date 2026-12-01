@@ -57,7 +57,8 @@ Postgres, not in application code:
 - Reminder delivery - concurrent runs send exactly one email, a sent reminder is never resent, a
   lease left by a crashed sender is recovered once it lapses, failed sends back off exponentially
   and stop at the booking's start, one failing booking does not block the batch, a backlog larger
-  than one batch drains in one run, and cancelled bookings are never reminded (mailer mocked; the
+  than one batch drains in one run, a reschedule during a send leaves the new time un-reminded
+  and un-delayed, and cancelled bookings are never reminded (mailer mocked; the
   lease is the thing under test).
 - Intake questions - required answers, invalid choices, persistence, and answers in the generated
   .ics.

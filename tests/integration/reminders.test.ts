@@ -91,6 +91,25 @@ async function createDueBooking(now: Date, index = 0): Promise<string> {
   return booking.id;
 }
 
+// What a reschedule does to a row, without the slot engine: new times and the
+// reminder state cleared for the new start.
+async function moveBooking(id: string, start: Date): Promise<void> {
+  const end = new Date(start.getTime() + 60_000);
+  await prisma.booking.update({
+    where: { id },
+    data: {
+      startUtc: start,
+      endUtc: end,
+      blockStartUtc: start,
+      blockEndUtc: end,
+      icsSequence: { increment: 1 },
+      reminderSentAt: null,
+      reminderAttempts: 0,
+      reminderNextAttemptAt: null,
+    },
+  });
+}
+
 describe("reminder idempotency", () => {
   it("sends exactly one email when two job runs fire concurrently", async () => {
     const now = new Date();
@@ -244,6 +263,45 @@ describe("reminder idempotency", () => {
 
     expect(await runReminders(now)).toBe(count);
     expect(vi.mocked(sendMail)).toHaveBeenCalledTimes(count);
+  });
+
+  it("does not mark the new time reminded when the booking moved mid-send", async () => {
+    // The send went out for the old start; while it was in flight the invitee
+    // rescheduled, which cleared the reminder state for the new start. Marking
+    // the row sent now would swallow the reminder for the new time.
+    const now = new Date();
+    const id = await createDueBooking(now, 5);
+    const movedStart = new Date(now.getTime() + 40 * 60_000);
+    vi.mocked(sendMail).mockImplementationOnce(async () => {
+      await moveBooking(id, movedStart);
+      return true;
+    });
+
+    expect(await runReminders(now)).toBe(1);
+    let row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt).toBeNull();
+    expect(row.reminderNextAttemptAt).toBeNull();
+
+    // The next tick reminds the invitee about the new time.
+    expect(await runReminders(new Date(now.getTime() + 60_000))).toBe(1);
+    expect(vi.mocked(sendMail)).toHaveBeenCalledTimes(2);
+    row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt).not.toBeNull();
+  });
+
+  it("does not back off the new time when a send for the old time fails", async () => {
+    const now = new Date();
+    const id = await createDueBooking(now, 5);
+    const movedStart = new Date(now.getTime() + 40 * 60_000);
+    vi.mocked(sendMail).mockImplementationOnce(async () => {
+      await moveBooking(id, movedStart);
+      return false;
+    });
+
+    expect(await runReminders(now)).toBe(0);
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderAttempts).toBe(0);
+    expect(row.reminderNextAttemptAt).toBeNull();
   });
 
   it("never reminds a cancelled booking", async () => {
