@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { backoffDelayMs } from "@/lib/jobs/backoff";
 import { logger } from "@/lib/logger";
 import type { BookingNotification, NotificationKind } from "./notifications";
 import type { Audience } from "./templates";
@@ -14,11 +15,10 @@ export const EMAIL_MAX_ATTEMPTS = 8;
 
 /** Delay before the next try after `attempts` failed attempts. */
 export function emailRetryDelayMs(attempts: number): number {
-  const exponent = Math.max(0, attempts - 1);
-  return Math.min(
-    EMAIL_RETRY_BASE_MS * 2 ** Math.min(exponent, 30),
-    EMAIL_RETRY_MAX_MS,
-  );
+  return backoffDelayMs(attempts, {
+    baseMs: EMAIL_RETRY_BASE_MS,
+    maxMs: EMAIL_RETRY_MAX_MS,
+  });
 }
 
 /**

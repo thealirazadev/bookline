@@ -1,4 +1,3 @@
-import { pathToFileURL } from "node:url";
 import { prisma } from "@/lib/db";
 import { sendMail } from "@/lib/email/mailer";
 import {
@@ -9,6 +8,7 @@ import {
 import { EMAIL_MAX_ATTEMPTS, emailRetryDelayMs } from "@/lib/email/retries";
 import type { Audience } from "@/lib/email/templates";
 import { env } from "@/lib/env";
+import { createJobLoop, runOnceIfEntrypoint } from "@/lib/jobs/loop";
 import { logger } from "@/lib/logger";
 import { manageUrl } from "@/lib/tokens";
 
@@ -191,43 +191,19 @@ export async function runEmailRetries(now: Date = new Date()): Promise<number> {
   }
 }
 
-let running = false;
-let timer: NodeJS.Timeout | null = null;
+const emailRetryLoop = createJobLoop(() => runEmailRetries(), {
+  errorEvent: "email.retry_loop_error",
+});
 
 /** Start the in-process 60s email retry loop (Node runtime only). */
 export function startEmailRetryLoop(): void {
-  if (timer) return;
-  timer = setInterval(() => {
-    if (running) return; // skip if the previous tick is still working
-    running = true;
-    runEmailRetries()
-      .catch((error: unknown) => {
-        logger.error({
-          event: "email.retry_loop_error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-      })
-      .finally(() => {
-        running = false;
-      });
-  }, 60_000);
+  emailRetryLoop.start();
 }
 
 // Allow `tsx jobs/email-retries.ts` (npm run emails:once) to run one pass.
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  runEmailRetries()
-    .then((count) => {
-      logger.info({ event: "email.retry_once", code: `SENT_${count}` });
-    })
-    .catch((error: unknown) => {
-      logger.error({
-        event: "email.retry_once_error",
-        message: error instanceof Error ? error.message : String(error),
-      });
-      process.exitCode = 1;
-    })
-    .finally(() => prisma.$disconnect());
-}
+void runOnceIfEntrypoint(import.meta.url, {
+  run: () => runEmailRetries(),
+  doneEvent: "email.retry_once",
+  errorEvent: "email.retry_once_error",
+  cleanup: () => prisma.$disconnect(),
+});
