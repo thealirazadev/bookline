@@ -5,6 +5,7 @@ import { handleRouteError, tokenInvalid, validationError } from "@/lib/errors";
 import { verifyManageToken } from "@/lib/tokens";
 import { cancelSchema } from "@/lib/validation/booking";
 import { zodToFields } from "@/lib/validation/common";
+import { MANAGE_BODY_LIMIT, readJsonBody } from "@/lib/http/body";
 
 export async function POST(
   request: Request,
@@ -15,7 +16,7 @@ export async function POST(
     const bookingId = verifyManageToken(token, env.LINK_TOKEN_SECRET);
     if (!bookingId) throw tokenInvalid();
 
-    const body: unknown = await request.json().catch(() => ({}));
+    const body: unknown = await readJsonBody(request, MANAGE_BODY_LIMIT, {});
     const parsed = cancelSchema.safeParse(body ?? {});
     if (!parsed.success) {
       throw validationError(zodToFields(parsed.error));

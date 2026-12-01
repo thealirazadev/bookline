@@ -22,7 +22,11 @@
    refreshed slots and the UI shows "that time was just taken".
 5. On success the server generates a stable .ics UID, renders confirmation emails for invitee and
    host with a METHOD:REQUEST .ics attachment, and sends them via SMTP. Email failure never rolls
-   back a stored booking; it is logged and the response flags the email as pending.
+   back a stored booking; it is logged, the response flags the email as pending, and each refused
+   copy is queued in `EmailRetry` for `jobs/email-retries.ts`, a 60-second loop that re-renders it
+   from the booking and retries with exponential backoff (1 minute doubling to an hour, at most 8
+   attempts). A retry is dropped once a later reschedule or cancel bumps SEQUENCE, or the booking
+   starts. Cancel and reschedule emails take the same path.
 
 ### Manage (cancel / reschedule)
 
@@ -138,6 +142,7 @@ bookline/
       feed.ts                     Host bookings -> subscribable calendar
     email/
       mailer.ts                   Nodemailer transport from env, failure-safe send
+      transport.ts                SMTP options: TLS mode, bounded connect/greeting/socket timeouts
       templates.ts                Confirmation / cancellation / reschedule / reminder bodies
     auth.ts                       Auth.js config (credentials provider, session helpers)
     tokens.ts                     Manage-token sign/verify (node:crypto HMAC)
@@ -410,6 +415,8 @@ and the exclusion constraint remains the authority under concurrency.
 | `APP_BASE_URL` | Server-only | Absolute base URL used in emails and feed links |
 | `SMTP_HOST` / `SMTP_PORT` | Server-only | SMTP relay (Mailpit: `localhost` / `1025` in dev) |
 | `SMTP_USER` / `SMTP_PASS` | Server-only | SMTP auth; empty for Mailpit |
+| `SMTP_SECURE` | Server-only, optional | `true`/`false` forces TLS mode; empty = implicit TLS on 465, STARTTLS otherwise |
+| `SMTP_TIMEOUT_MS` | Server-only, optional | Bound on SMTP connect, greeting and socket inactivity (default `10000`); a stalled relay fails the send as `pending` instead of holding the request |
 | `MAIL_FROM` | Server-only | From header, e.g. `Bookline <bookings@example.com>` |
 | `SEED_HOST_EMAIL` / `SEED_HOST_PASSWORD` | Server-only | Initial host credentials, consumed by `prisma/seed.ts` only |
 | `SEED_HOST_NAME` / `SEED_HOST_TIMEZONE` | Server-only | Initial host profile, seed only |

@@ -37,7 +37,15 @@ Auth levels:
 | `SLOT_TAKEN` | 409 | Exclusion constraint rejected the booking; response carries `refreshedSlots` |
 | `SLOT_UNAVAILABLE` | 422 | Instant fails engine rules (notice, horizon, outside windows) |
 | `BOOKING_NOT_ACTIONABLE` | 410 | Booking already cancelled or in the past |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body over the route's size limit (see below) |
 | `INTERNAL` | 500 | Anything unexpected; detail only in server logs |
+
+Request bodies are read through a byte-counting reader (`lib/http/body.ts`), because App Router
+route handlers have no built-in size limit. A declared `Content-Length` over the limit is refused
+before reading, and a chunked body is abandoned as soon as it passes it. Limits sit well above the
+largest valid payload: 256 KB for `POST /api/bookings`, 16 KB for the manage-link cancel and
+reschedule routes, and 1 MB for signed-in host writes. An empty or malformed body is still answered
+with a 400 `VALIDATION_ERROR`.
 
 ## Public booking endpoints
 
@@ -117,7 +125,8 @@ dashboard booking detail, the confirmation email, and the `.ics` DESCRIPTION.
 }
 ```
 
-- `emailStatus` is `"sent"` or `"pending"` (SMTP failed; booking stands; failure logged).
+- `emailStatus` is `"sent"` or `"pending"` (SMTP refused at least one copy; the booking stands and
+  the refused copy is retried in the background with backoff).
 - Validation failure -> 400 `VALIDATION_ERROR` with `fields`.
 - Instant no longer passes engine rules (stale list, notice window crossed) -> 422
   `SLOT_UNAVAILABLE`.
@@ -282,6 +291,13 @@ windows on the same weekday -> 400 `VALIDATION_ERROR`. Response echoes the store
   that date's rows), `DELETE /api/host/overrides/[id]`.
 - `GET /api/host/blackouts`, `POST /api/host/blackouts` (`{ "date": "2026-08-20" }`),
   `DELETE /api/host/blackouts/[id]`. Duplicate date -> 400.
+
+### Calendar feed
+
+- `POST /api/host/feed-token` - no body. Replaces the host's feed token with a new random 256-bit
+  value and returns `{ "feedUrl": "https://.../api/ical/<new token>" }`. The old feed URL returns
+  404 from that moment; subscribed calendars must be re-subscribed with the new URL. The settings
+  page exposes this as "Reset feed URL" behind a confirmation.
 
 ### Host bookings
 

@@ -15,6 +15,7 @@ import {
 import { getSessionHost } from "@/lib/queries/host";
 import { eventTypePatchSchema } from "@/lib/validation/eventType";
 import { zodToFields } from "@/lib/validation/common";
+import { HOST_BODY_LIMIT, readJsonBody } from "@/lib/http/body";
 
 export async function PATCH(
   request: Request,
@@ -28,7 +29,7 @@ export async function PATCH(
     const existing = await getEventTypeById(id, host.id);
     if (!existing) throw notFound();
 
-    const body: unknown = await request.json().catch(() => null);
+    const body: unknown = await readJsonBody(request, HOST_BODY_LIMIT);
     const parsed = eventTypePatchSchema.safeParse(body);
     if (!parsed.success) {
       throw validationError(zodToFields(parsed.error));
