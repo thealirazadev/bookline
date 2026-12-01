@@ -91,6 +91,19 @@ export async function rescheduleBooking(
   const endUtc = new Date(startUtc.getTime() + durationMin * 60_000);
   const blockStartUtc = new Date(startUtc.getTime() - bufferBeforeMin * 60_000);
   const blockEndUtc = new Date(endUtc.getTime() + bufferAfterMin * 60_000);
+  // Reminder state describes the old start: a reminder already sent for it,
+  // or the failures and backoff of one that keeps failing. When the start
+  // actually moves, reset all of it so the job reminds the invitee at the new
+  // lead time with a fresh retry schedule; a no-op reschedule onto the same
+  // instant keeps it, so the invitee is not reminded twice.
+  const startMoved = startUtc.getTime() !== booking.startUtc.getTime();
+  const reminderReset = startMoved
+    ? {
+        reminderSentAt: null,
+        reminderAttempts: 0,
+        reminderNextAttemptAt: null,
+      }
+    : {};
 
   // Guard the transition on the status and time we validated above. If a
   // concurrent cancel (or the start passing) lands between the read and here,
@@ -108,6 +121,7 @@ export async function rescheduleBooking(
           blockEndUtc,
           inviteeTimezone: input.timezone,
           icsSequence: { increment: 1 },
+          ...reminderReset,
         },
       }),
     );

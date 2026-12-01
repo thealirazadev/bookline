@@ -9,6 +9,7 @@ import {
   weeklyRulesSchema,
 } from "@/lib/validation/availability";
 import { zodToFields } from "@/lib/validation/common";
+import { HOST_BODY_LIMIT, readJsonBody } from "@/lib/http/body";
 
 export async function GET(): Promise<NextResponse> {
   try {
@@ -26,7 +27,7 @@ export async function PUT(request: Request): Promise<NextResponse> {
     const host = await getSessionHost();
     if (!host) throw unauthorized();
 
-    const body: unknown = await request.json().catch(() => null);
+    const body: unknown = await readJsonBody(request, HOST_BODY_LIMIT);
     const parsed = weeklyRulesSchema.safeParse(body);
     if (!parsed.success) {
       throw validationError(zodToFields(parsed.error));

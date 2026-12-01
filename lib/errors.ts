@@ -13,6 +13,7 @@ export type ErrorCode =
   | "SLOT_TAKEN"
   | "SLOT_UNAVAILABLE"
   | "BOOKING_NOT_ACTIONABLE"
+  | "PAYLOAD_TOO_LARGE"
   | "INTERNAL";
 
 const STATUS: Record<ErrorCode, number> = {
@@ -23,6 +24,7 @@ const STATUS: Record<ErrorCode, number> = {
   SLOT_TAKEN: 409,
   SLOT_UNAVAILABLE: 422,
   BOOKING_NOT_ACTIONABLE: 410,
+  PAYLOAD_TOO_LARGE: 413,
   INTERNAL: 500,
 };
 
@@ -34,6 +36,7 @@ const DEFAULT_MESSAGE: Record<ErrorCode, string> = {
   SLOT_TAKEN: "That time was just booked. Pick another slot.",
   SLOT_UNAVAILABLE: "That time is no longer available. Please pick another slot.",
   BOOKING_NOT_ACTIONABLE: "This booking can no longer be changed.",
+  PAYLOAD_TOO_LARGE: "That request is too large.",
   INTERNAL: "Something went wrong. Please try again.",
 };
 
@@ -76,6 +79,10 @@ export const slotUnavailable = (message?: string): ApiError =>
   new ApiError("SLOT_UNAVAILABLE", { message });
 export const bookingNotActionable = (): ApiError =>
   new ApiError("BOOKING_NOT_ACTIONABLE");
+export const payloadTooLarge = (maxBytes: number): ApiError =>
+  new ApiError("PAYLOAD_TOO_LARGE", {
+    message: `That request is too large. The limit is ${Math.floor(maxBytes / 1024)} KB.`,
+  });
 
 /** Serialize an ApiError to the documented JSON response. */
 export function errorResponse(error: ApiError): NextResponse {

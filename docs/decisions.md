@@ -129,7 +129,9 @@ stale invite never overrides a newer one. `npm run emails:once` runs one pass fo
 double fire, can never claim the same booking, so a reminder is sent at most once. If a send fails,
 the claim is released (`reminderSentAt` set back to NULL) so the next tick retries a transient
 outage. The trade-off is that a crash between claim and send loses that reminder rather than
-duplicating it. The loop runs every 60 seconds inside the server via `instrumentation.ts` and skips
+duplicating it. "Sent" is tied to a start time: a reschedule that moves the booking to a different
+instant releases the claim in the same guarded update, so the job reminds the invitee again at the
+new lead time, while a reschedule onto the same instant leaves it alone. The loop runs every 60 seconds inside the server via `instrumentation.ts` and skips
 a tick while the previous one is still running; this assumes one long-running process, and
 `npm run reminders:once` is the entry point for an external cron in a serverless or multi-instance
 deploy.
@@ -173,6 +175,14 @@ delivers it. A failed send (or any error while handling one booking, which no lo
 batch) increments `reminderAttempts` and pushes `reminderNextAttemptAt` out by 1, 2, 4, 8, 16, then
 30 minutes. There is no separate attempt cap: only future bookings are claimed, so retries stop on
 their own when the appointment starts. A successful send resets both retry columns.
+
+All three reminder columns describe one start time. A reschedule that moves the booking resets
+`reminderSentAt`, `reminderAttempts` and `reminderNextAttemptAt` in its guarded update, so a
+reminder that was backing off for the old time does not carry up to 30 minutes of wait (or a
+lease) over to the new one. The lease also records the start it was taken for: the job skips a
+row whose start changed after the lease, and its sent and retry writes are guarded on that start,
+so a send for the old time that finishes after the reschedule can neither mark the new time
+reminded nor push its first attempt back.
 
 The guarantee moves from at-most-once to at-least-once. A duplicate needs a send that the relay
 accepted followed by a crash before the one-row `UPDATE` that marks it, and the lease is far longer

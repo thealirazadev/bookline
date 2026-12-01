@@ -27,12 +27,18 @@ Knowing what is and is not a boundary makes reports easier to triage.
   changed even with a valid token. Treat the emailed link as a secret.
 - **The iCal feed URL is a bearer token.** `/api/ical/<feedToken>` is authorized solely by a
   256-bit random token on the host row, and the feed contains invitee names and email addresses.
-  Anyone with the URL can read the host's confirmed bookings. Unknown tokens get a bare 404. There
-  is currently no self-service rotation: rotating a leaked feed token means updating the
-  `Host.feedToken` column.
+  Anyone with the URL can read the host's confirmed bookings. Unknown tokens get a bare 404. If the
+  URL leaks, the host can revoke it with "Reset feed URL" on the settings page
+  (`POST /api/host/feed-token`), which issues a new token and makes the old URL 404 immediately.
 - **Host authentication** is an Auth.js credentials login (bcrypt) with a JWT session cookie.
   `middleware.ts` guards `/dashboard`, `/api/event-types/*`, and `/api/host/*`; every host route
   additionally re-checks ownership server-side rather than trusting an id from the request.
+  An unknown email still pays for a bcrypt comparison, so response time does not reveal which
+  email is the host's. After 5 failed sign-ins for one email (case-insensitive) within 15 minutes,
+  further attempts for that email are refused without checking the password until the window
+  from the first failure ends. The trade-off is that someone hammering the host's email can keep
+  the host out for that long; that is preferred to unbounded online guessing. The counter is
+  in-memory, which matches the single-process deploy the reminder loop already assumes.
 - **Double booking** is prevented by a Postgres exclusion constraint, not by application checks, so
   a race that defeats the application pre-check still cannot produce overlapping confirmed bookings.
 - **Secrets** live only in the environment (`lib/env.ts` validates them at startup and never logs
