@@ -1,7 +1,8 @@
-import { pathToFileURL } from "node:url";
 import { prisma } from "@/lib/db";
 import { sendReminderEmail } from "@/lib/email/notifications";
 import { env } from "@/lib/env";
+import { backoffDelayMs } from "@/lib/jobs/backoff";
+import { createJobLoop, runOnceIfEntrypoint } from "@/lib/jobs/loop";
 import { logger } from "@/lib/logger";
 import { loadBookingContext } from "@/lib/queries/bookings";
 import { manageUrl } from "@/lib/tokens";
@@ -20,11 +21,10 @@ export const REMINDER_BATCH_SIZE = 50;
  * starts, because only future bookings are ever claimed.
  */
 export function reminderRetryDelayMs(failures: number): number {
-  const exponent = Math.max(0, failures - 1);
-  return Math.min(
-    REMINDER_RETRY_BASE_MS * 2 ** Math.min(exponent, 30),
-    REMINDER_RETRY_MAX_MS,
-  );
+  return backoffDelayMs(failures, {
+    baseMs: REMINDER_RETRY_BASE_MS,
+    maxMs: REMINDER_RETRY_MAX_MS,
+  });
 }
 
 type SendOutcome = "sent" | "failed" | "skipped";
@@ -189,43 +189,19 @@ export async function runReminders(now: Date = new Date()): Promise<number> {
   }
 }
 
-let running = false;
-let timer: NodeJS.Timeout | null = null;
+const reminderLoop = createJobLoop(() => runReminders(), {
+  errorEvent: "reminder.loop_error",
+});
 
 /** Start the in-process 60s reminder loop (Node runtime only). */
 export function startReminderLoop(): void {
-  if (timer) return;
-  timer = setInterval(() => {
-    if (running) return; // skip if the previous tick is still working
-    running = true;
-    runReminders()
-      .catch((error: unknown) => {
-        logger.error({
-          event: "reminder.loop_error",
-          message: error instanceof Error ? error.message : String(error),
-        });
-      })
-      .finally(() => {
-        running = false;
-      });
-  }, 60_000);
+  reminderLoop.start();
 }
 
 // Allow `tsx jobs/reminders.ts` (npm run reminders:once) to run one pass.
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
-  runReminders()
-    .then((count) => {
-      logger.info({ event: "reminder.once", code: `SENT_${count}` });
-    })
-    .catch((error: unknown) => {
-      logger.error({
-        event: "reminder.once_error",
-        message: error instanceof Error ? error.message : String(error),
-      });
-      process.exitCode = 1;
-    })
-    .finally(() => prisma.$disconnect());
-}
+void runOnceIfEntrypoint(import.meta.url, {
+  run: () => runReminders(),
+  doneEvent: "reminder.once",
+  errorEvent: "reminder.once_error",
+  cleanup: () => prisma.$disconnect(),
+});
