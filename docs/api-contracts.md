@@ -37,7 +37,15 @@ Auth levels:
 | `SLOT_TAKEN` | 409 | Exclusion constraint rejected the booking; response carries `refreshedSlots` |
 | `SLOT_UNAVAILABLE` | 422 | Instant fails engine rules (notice, horizon, outside windows) |
 | `BOOKING_NOT_ACTIONABLE` | 410 | Booking already cancelled or in the past |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body over the route's size limit (see below) |
 | `INTERNAL` | 500 | Anything unexpected; detail only in server logs |
+
+Request bodies are read through a byte-counting reader (`lib/http/body.ts`), because App Router
+route handlers have no built-in size limit. A declared `Content-Length` over the limit is refused
+before reading, and a chunked body is abandoned as soon as it passes it. Limits sit well above the
+largest valid payload: 256 KB for `POST /api/bookings`, 16 KB for the manage-link cancel and
+reschedule routes, and 1 MB for signed-in host writes. An empty or malformed body is still answered
+with a 400 `VALIDATION_ERROR`.
 
 ## Public booking endpoints
 

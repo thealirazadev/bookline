@@ -9,6 +9,7 @@ import {
 import { listAllEventTypes } from "@/lib/queries/eventTypes";
 import { eventTypeCreateSchema } from "@/lib/validation/eventType";
 import { zodToFields } from "@/lib/validation/common";
+import { HOST_BODY_LIMIT, readJsonBody } from "@/lib/http/body";
 
 export async function GET(): Promise<NextResponse> {
   try {
@@ -26,7 +27,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     const host = await getSessionHost();
     if (!host) throw unauthorized();
 
-    const body: unknown = await request.json().catch(() => null);
+    const body: unknown = await readJsonBody(request, HOST_BODY_LIMIT);
     const parsed = eventTypeCreateSchema.safeParse(body);
     if (!parsed.success) {
       throw validationError(zodToFields(parsed.error));
