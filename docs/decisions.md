@@ -124,7 +124,9 @@ run against a dead SMTP port and take the pending path.
 double fire, can never claim the same booking, so a reminder is sent at most once. If a send fails,
 the claim is released (`reminderSentAt` set back to NULL) so the next tick retries a transient
 outage. The trade-off is that a crash between claim and send loses that reminder rather than
-duplicating it. The loop runs every 60 seconds inside the server via `instrumentation.ts` and skips
+duplicating it. "Sent" is tied to a start time: a reschedule that moves the booking to a different
+instant releases the claim in the same guarded update, so the job reminds the invitee again at the
+new lead time, while a reschedule onto the same instant leaves it alone. The loop runs every 60 seconds inside the server via `instrumentation.ts` and skips
 a tick while the previous one is still running; this assumes one long-running process, and
 `npm run reminders:once` is the entry point for an external cron in a serverless or multi-instance
 deploy.
