@@ -36,7 +36,7 @@ with `scripts/demo-seed.ts` (seed a host, two event types, availability and book
 
 ## Stack
 
-- Next.js 15 (App Router) + TypeScript
+- Next.js 16 (App Router) + TypeScript
 - PostgreSQL + Prisma (migrations, exclusion constraint for double-booking prevention)
 - Luxon for timezone and DST-correct slot math
 - Auth.js (next-auth) credentials login for the single host account

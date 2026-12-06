@@ -1,6 +1,6 @@
 import type { NextAuthConfig } from "next-auth";
 
-// Edge-safe base config shared by the middleware. It holds no node-only imports
+// Lightweight base config shared by the proxy. It holds no heavy imports
 // (no Prisma, no bcrypt); the credentials provider lives only in lib/auth.ts.
 export const authConfig = {
   // Self-hosted single-instance deploy behind a trusted proxy; there is no

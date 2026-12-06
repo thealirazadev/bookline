@@ -1,7 +1,7 @@
 "use client";
 
 import { DateTime } from "luxon";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { DayAvailability } from "@/lib/slots/types";
 
@@ -44,14 +44,12 @@ export function MonthGrid({
     (days.some((d) => d.date === todayIso) ? todayIso : null) ??
     days[0]?.date ??
     null;
-  const [focusedDate, setFocusedDate] = useState<string | null>(preferredFocus);
-
-  // Keep the roving focus target valid when the month (and its days) change.
-  useEffect(() => {
-    if (!focusedDate || !days.some((d) => d.date === focusedDate)) {
-      setFocusedDate(preferredFocus);
-    }
-  }, [days, focusedDate, preferredFocus]);
+  const [chosenFocus, setFocusedDate] = useState<string | null>(preferredFocus);
+  // The roving focus target falls back when the month (and its days) change.
+  const focusedDate =
+    chosenFocus && days.some((d) => d.date === chosenFocus)
+      ? chosenFocus
+      : preferredFocus;
 
   function focusDate(date: string) {
     setFocusedDate(date);

@@ -86,7 +86,7 @@ npx prisma migrate deploy     # apply migrations (btree_gist + booking_no_overla
 npm run db:seed               # seed host + example event type
 
 npm run typecheck             # tsc --noEmit
-npm run lint                  # ESLint (next lint)
+npm run lint                  # ESLint (flat config, eslint-config-next)
 npm run test                  # vitest run --project unit (unit + component, no DB)
 npm run test:integration      # vitest run --project integration (requires Postgres)
 npm run test:coverage         # vitest run --coverage (both projects, lib/ coverage gate)

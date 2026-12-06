@@ -43,7 +43,7 @@
 ### Host
 
 9. The host signs in at `/login` (Auth.js credentials, single seeded account, JWT session cookie).
-   `middleware.ts` guards `/dashboard` and host APIs.
+   `proxy.ts` guards `/dashboard` and host APIs.
 10. Dashboard pages are server components that read via `lib/queries/` (Prisma) directly; all
     mutations (event type CRUD, availability, host cancel) go through the JSON routes in
     `docs/api-contracts.md` so every write shares one validated, documented surface.
@@ -157,7 +157,7 @@ bookline/
   jobs/
     reminders.ts                  Claim-and-send due reminders (called by instrumentation)
   instrumentation.ts              Starts the reminder interval (Node runtime only)
-  middleware.ts                   Session guard for /dashboard and host APIs
+  proxy.ts                        Session guard for /dashboard and host APIs
   prisma/
     schema.prisma
     migrations/                   Includes raw SQL for btree_gist + exclusion constraint
@@ -179,7 +179,7 @@ bookline/
 Major versions are listed here; exact versions are pinned in `package.json` and
 `package-lock.json` is committed.
 
-- **Next.js 15 (App Router) + TypeScript 5 + React 19** - matches the conventions of the sibling
+- **Next.js 16 (App Router) + TypeScript 5 + React 19** - matches the conventions of the sibling
   projects (`woo-headless`). Server components keep slot generation, secrets, and Prisma on the
   server; route handlers give a documentable JSON API for the booking flow.
 - **PostgreSQL 16 + Prisma 6** - Postgres is required, not incidental: the double-booking guarantee

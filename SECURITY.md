@@ -31,7 +31,7 @@ Knowing what is and is not a boundary makes reports easier to triage.
   URL leaks, the host can revoke it with "Reset feed URL" on the settings page
   (`POST /api/host/feed-token`), which issues a new token and makes the old URL 404 immediately.
 - **Host authentication** is an Auth.js credentials login (bcrypt) with a JWT session cookie.
-  `middleware.ts` guards `/dashboard`, `/api/event-types/*`, and `/api/host/*`; every host route
+  `proxy.ts` guards `/dashboard`, `/api/event-types/*`, and `/api/host/*`; every host route
   additionally re-checks ownership server-side rather than trusting an id from the request.
   An unknown email still pays for a bcrypt comparison, so response time does not reveal which
   email is the host's. After 5 failed sign-ins for one email (case-insensitive) within 15 minutes,
