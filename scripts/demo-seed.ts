@@ -14,6 +14,7 @@
  * calendar with bookings in the recent past and the near future.
  */
 import { randomUUID } from "node:crypto";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DateTime } from "luxon";
@@ -186,7 +187,9 @@ async function main(): Promise<void> {
     throw new Error("DATABASE_URL is required.");
   }
 
-  const prisma = new PrismaClient();
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+  });
 
   try {
     // Start from a clean host so re-runs are idempotent (cascades to everything).
@@ -251,7 +254,10 @@ async function main(): Promise<void> {
         minute: seed.minute,
       });
       const startUtc = start.toUTC().toJSDate();
-      const endUtc = start.plus({ minutes: config.durationMin }).toUTC().toJSDate();
+      const endUtc = start
+        .plus({ minutes: config.durationMin })
+        .toUTC()
+        .toJSDate();
 
       await prisma.booking.create({
         data: {

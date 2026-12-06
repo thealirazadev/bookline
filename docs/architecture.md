@@ -158,6 +158,7 @@ bookline/
     reminders.ts                  Claim-and-send due reminders (called by instrumentation)
   instrumentation.ts              Starts the reminder interval (Node runtime only)
   proxy.ts                        Session guard for /dashboard and host APIs
+  prisma.config.ts                Migration URL and seed command for the Prisma CLI
   prisma/
     schema.prisma
     migrations/                   Includes raw SQL for btree_gist + exclusion constraint
@@ -182,11 +183,12 @@ Major versions are listed here; exact versions are pinned in `package.json` and
 - **Next.js 16 (App Router) + TypeScript 5 + React 19** - matches the conventions of the sibling
   projects (`woo-headless`). Server components keep slot generation, secrets, and Prisma on the
   server; route handlers give a documentable JSON API for the booking flow.
-- **PostgreSQL 16 + Prisma 6** - Postgres is required, not incidental: the double-booking guarantee
+- **PostgreSQL 16 + Prisma 7** - Postgres is required, not incidental: the double-booking guarantee
   is a `tstzrange` **exclusion constraint** (`btree_gist`), which SQLite/MySQL cannot express.
   Prisma provides typed queries and a migration workflow; the exclusion constraint and extension
   are added as raw SQL inside a normal Prisma migration file (Prisma's schema DSL cannot declare
-  them, the migration system carries them fine).
+  them, the migration system carries them fine). The client talks to Postgres through the `pg`
+  driver adapter; `prisma.config.ts` holds the migration URL and seed command.
 - **Luxon 3** - the date library for all timezone math. Chosen over date-fns-tz (clunkier API for
   wall-time -> instant projection) and the Temporal polyfill (Temporal's disambiguation control is
   attractive but the polyfill is heavy and Temporal is not yet boring). Luxon uses the platform's

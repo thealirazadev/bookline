@@ -86,7 +86,7 @@ async function claimBatch(now: Date): Promise<ClaimedReminder[]> {
         AND b.status = 'confirmed'
         AND e."reminderLeadMin" > 0
         AND b."startUtc" > ${now}
-        AND b."startUtc" <= ${now} + make_interval(mins => e."reminderLeadMin")
+        AND b."startUtc" <= ${now}::timestamptz + make_interval(mins => e."reminderLeadMin")
       ORDER BY b."startUtc"
       LIMIT ${REMINDER_BATCH_SIZE}
       FOR UPDATE OF b SKIP LOCKED

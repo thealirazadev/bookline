@@ -19,11 +19,9 @@
     "emails:once": "tsx jobs/email-retries.ts",
     "bench": "tsx scripts/benchmark.ts"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "dependencies": {
-    "@prisma/client": "6.19.3",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "bcryptjs": "3.0.3",
     "luxon": "3.7.2",
     "next": "16.5.0",
@@ -40,7 +38,9 @@
     "next": {
       "sharp": "0.35.5"
     },
-    "tinypool": "2.2.0"
+    "tinypool": "2.2.0",
+    "cross-spawn": "7.1.2",
+    "effect": "3.22.6"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",
@@ -60,7 +60,7 @@
     "jsdom": "29.1.1",
     "postcss": "8.5.23",
     "prettier": "3.9.5",
-    "prisma": "6.19.3",
+    "prisma": "7.10.1",
     "tailwindcss": "3.4.19",
     "tsx": "4.23.1",
     "typescript": "5.9.3",
