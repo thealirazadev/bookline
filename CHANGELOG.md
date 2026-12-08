@@ -54,5 +54,7 @@ been tagged yet; everything below is the current, unreleased state of `main`.
 - No reminder is sent for a booking made inside its reminder window (for example booked 30 minutes
   ahead with a 60-minute lead); the confirmation email just went out. Bookings made before the
   window opened are reminded as before.
+- The dashboard's past bookings are paged, 25 per page, newest first, with Newer and Older links
+  (`/dashboard?past=2`); upcoming bookings still show in full.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main

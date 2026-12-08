@@ -61,11 +61,47 @@ function toDashboardBooking(booking: {
   };
 }
 
-/** Upcoming (future) and past bookings for the dashboard, host order. */
+/** Past bookings shown per dashboard page. Upcoming bookings are not paged. */
+export const DASHBOARD_PAST_PAGE_SIZE = 25;
+
+/** Highest page number accepted from the URL; anything else reads as page 1. */
+const MAX_PAGE = 100_000;
+
+/**
+ * Read a 1-based page number from a search param. Missing, malformed or
+ * out-of-range values fall back to the first page rather than an error.
+ */
+export function parsePageParam(
+  value: string | readonly string[] | undefined,
+): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string" || !/^[1-9]\d*$/.test(raw)) return 1;
+  const page = Number(raw);
+  return page <= MAX_PAGE ? page : 1;
+}
+
+export interface DashboardBookings {
+  upcoming: DashboardBooking[];
+  /** One page of past bookings, newest first. */
+  past: DashboardBooking[];
+  pastPage: number;
+  /** Whether an older page of past bookings exists. */
+  pastHasMore: boolean;
+}
+
+/**
+ * Upcoming (future) bookings and one page of past bookings for the dashboard.
+ * Past bookings only grow, so they are paged; a host's upcoming list stays
+ * bounded by the booking horizon.
+ */
 export async function listDashboardBookings(
   hostId: string,
   now: Date = new Date(),
-): Promise<{ upcoming: DashboardBooking[]; past: DashboardBooking[] }> {
+  {
+    pastPage = 1,
+    pageSize = DASHBOARD_PAST_PAGE_SIZE,
+  }: { pastPage?: number; pageSize?: number } = {},
+): Promise<DashboardBookings> {
   const select = {
     id: true,
     inviteeName: true,
@@ -82,16 +118,22 @@ export async function listDashboardBookings(
       orderBy: { startUtc: "asc" },
       select,
     }),
+    // One row beyond the page tells whether an older page exists. The id
+    // tie-break keeps rows with the same start in a stable order across pages.
     prisma.booking.findMany({
       where: { hostId, startUtc: { lt: now } },
-      orderBy: { startUtc: "desc" },
+      orderBy: [{ startUtc: "desc" }, { id: "desc" }],
+      skip: (pastPage - 1) * pageSize,
+      take: pageSize + 1,
       select,
     }),
   ]);
 
   return {
     upcoming: upcoming.map(toDashboardBooking),
-    past: past.map(toDashboardBooking),
+    past: past.slice(0, pageSize).map(toDashboardBooking),
+    pastPage,
+    pastHasMore: past.length > pageSize,
   };
 }
 
@@ -201,7 +243,8 @@ export async function getManageBookingView(
   if (!booking) return null;
 
   const actionable =
-    booking.status === "confirmed" && booking.startUtc.getTime() > now.getTime();
+    booking.status === "confirmed" &&
+    booking.startUtc.getTime() > now.getTime();
 
   return {
     booking: {

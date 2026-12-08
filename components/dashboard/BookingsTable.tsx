@@ -11,9 +11,17 @@ import type { DashboardBooking } from "@/lib/queries/bookings";
 
 interface BookingsTableProps {
   upcoming: DashboardBooking[];
+  /** One page of past bookings, newest first. */
   past: DashboardBooking[];
+  /** 1-based page of `past`; any page after the first opens the past tab. */
+  pastPage?: number;
+  /** Whether an older page of past bookings exists. */
+  pastHasMore?: boolean;
   hostTimezone: string;
 }
+
+const PAGER_LINK =
+  "rounded-md px-2 py-1 text-sm font-medium text-accent hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
 type Tab = "upcoming" | "past";
 
@@ -26,10 +34,12 @@ function formatWhen(iso: string, timezone: string): string {
 export function BookingsTable({
   upcoming,
   past,
+  pastPage = 1,
+  pastHasMore = false,
   hostTimezone,
 }: BookingsTableProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("upcoming");
+  const [tab, setTab] = useState<Tab>(pastPage > 1 ? "past" : "upcoming");
   const [cancelTarget, setCancelTarget] = useState<DashboardBooking | null>(
     null,
   );
@@ -194,6 +204,35 @@ export function BookingsTable({
           <p className="text-xs text-fg-muted">Times shown in {hostTimezone}</p>
         </>
       )}
+
+      {tab === "past" && (pastPage > 1 || pastHasMore) ? (
+        <nav
+          aria-label="Past bookings pages"
+          className="flex items-center justify-between gap-3"
+        >
+          {pastPage > 1 ? (
+            <Link
+              href={`/dashboard?past=${pastPage - 1}`}
+              className={PAGER_LINK}
+            >
+              Newer bookings
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="text-sm text-fg-muted">Page {pastPage}</span>
+          {pastHasMore ? (
+            <Link
+              href={`/dashboard?past=${pastPage + 1}`}
+              className={PAGER_LINK}
+            >
+              Older bookings
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-sm text-danger">

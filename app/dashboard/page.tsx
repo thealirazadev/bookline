@@ -1,15 +1,26 @@
 import { redirect } from "next/navigation";
 import { BookingsTable } from "@/components/dashboard/BookingsTable";
-import { listDashboardBookings } from "@/lib/queries/bookings";
+import { listDashboardBookings, parsePageParam } from "@/lib/queries/bookings";
 import { getSessionHost } from "@/lib/queries/host";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const host = await getSessionHost();
   if (!host) redirect("/login");
 
-  const { upcoming, past } = await listDashboardBookings(host.id);
+  const { past: pastParam } = await searchParams;
+  const { upcoming, past, pastPage, pastHasMore } = await listDashboardBookings(
+    host.id,
+    new Date(),
+    {
+      pastPage: parsePageParam(pastParam),
+    },
+  );
 
   return (
     <section className="flex flex-col gap-6">
@@ -17,6 +28,8 @@ export default async function DashboardPage() {
       <BookingsTable
         upcoming={upcoming}
         past={past}
+        pastPage={pastPage}
+        pastHasMore={pastHasMore}
         hostTimezone={host.timezone}
       />
     </section>
