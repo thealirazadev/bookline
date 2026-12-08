@@ -38,4 +38,13 @@ been tagged yet; everything below is the current, unreleased state of `main`.
 - Repository tooling: CI (GitHub Actions) running typecheck, lint, unit, integration, and build
   against a `postgres:16` service container; Dependabot; MIT license; and a security policy.
 
+### Changed
+
+- Host sign-in ignores the case of the email and any spaces around it, and host emails are stored
+  lowercased. Migration `20261208120000_lowercase_host_emails` lowercases existing host emails. If
+  two hosts' emails differ only by case, the migration leaves both rows unchanged and prints a
+  `WARNING` naming their host ids; each of them can still sign in with the email spelled exactly as
+  stored. To find such rows later:
+  `SELECT lower(btrim(email)), array_agg(id) FROM "Host" GROUP BY 1 HAVING count(*) > 1;`
+
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main

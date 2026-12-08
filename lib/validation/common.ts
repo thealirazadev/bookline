@@ -10,6 +10,14 @@ export const timezoneSchema = z
   .string()
   .refine(isValidTimezone, { message: "Enter a valid timezone." });
 
+/**
+ * The stored form of a host email: trimmed and lowercased, so sign-in does not
+ * depend on how the address was capitalised when it was typed.
+ */
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export const slugSchema = z
   .string()
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { message: "Enter a valid event type." });

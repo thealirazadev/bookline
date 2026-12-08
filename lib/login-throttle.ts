@@ -1,3 +1,5 @@
+import { normalizeEmail } from "@/lib/validation/common";
+
 // In-memory limiter for failed host sign-ins. The app already assumes one
 // long-running server process (see the reminder loop), so per-process state is
 // enough; a multi-instance deploy would need a shared store.
@@ -84,7 +86,7 @@ export class LoginThrottle {
 
 /** Normalize the submitted email so case and whitespace do not split counts. */
 export function throttleKey(email: string): string {
-  return email.trim().toLowerCase();
+  return normalizeEmail(email);
 }
 
 export const loginThrottle = new LoginThrottle();

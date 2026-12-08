@@ -76,6 +76,72 @@ describe("host credential verification", () => {
     ).toBeNull();
   });
 
+  it("ignores case and surrounding spaces in the submitted email", async () => {
+    const result = await verifyHostCredentials(
+      "  ITEST-Auth-Host@Example.COM ",
+      PASSWORD,
+    );
+    expect(result).toMatchObject({ id: hostId, email: EMAIL });
+  });
+
+  it("finds a host whose stored email still has capitals", async () => {
+    const legacy = await prisma.host.create({
+      data: {
+        email: "Itest-Legacy-Host@Example.com",
+        passwordHash: await bcrypt.hash(PASSWORD, 10),
+        name: "Legacy Host",
+        timezone: "UTC",
+        feedToken: `itest-legacy-${Date.now()}`,
+      },
+    });
+    try {
+      expect(
+        await verifyHostCredentials("itest-legacy-host@example.com", PASSWORD),
+      ).toMatchObject({ id: legacy.id });
+    } finally {
+      await prisma.host.delete({ where: { id: legacy.id } });
+    }
+  });
+
+  it("needs the exact email when two hosts differ only by case", async () => {
+    const hash = await bcrypt.hash(PASSWORD, 10);
+    const [upper, lower] = await Promise.all([
+      prisma.host.create({
+        data: {
+          email: "Itest-Twin-Host@example.com",
+          passwordHash: hash,
+          name: "Twin Upper",
+          timezone: "UTC",
+          feedToken: `itest-twin-upper-${Date.now()}`,
+        },
+      }),
+      prisma.host.create({
+        data: {
+          email: "itest-twin-host@EXAMPLE.com",
+          passwordHash: hash,
+          name: "Twin Lower",
+          timezone: "UTC",
+          feedToken: `itest-twin-lower-${Date.now()}`,
+        },
+      }),
+    ]);
+    try {
+      expect(
+        await verifyHostCredentials("ITEST-TWIN-HOST@example.com", PASSWORD),
+      ).toBeNull();
+      expect(
+        await verifyHostCredentials("Itest-Twin-Host@example.com", PASSWORD),
+      ).toMatchObject({ id: upper.id });
+      expect(
+        await verifyHostCredentials("itest-twin-host@EXAMPLE.com", PASSWORD),
+      ).toMatchObject({ id: lower.id });
+    } finally {
+      await prisma.host.deleteMany({
+        where: { id: { in: [upper.id, lower.id] } },
+      });
+    }
+  });
+
   it("still runs a bcrypt comparison for an unknown email", async () => {
     // Skipping the hash for unknown emails makes them answer measurably
     // faster than a wrong password, which leaks whether an email exists.

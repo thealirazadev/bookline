@@ -235,7 +235,7 @@ minutes-of-day integers in the **host's** timezone.
 ```
 Host {
   id            String   @id (cuid)
-  email         String   @unique
+  email         String   @unique  // stored trimmed + lowercased; sign-in ignores case
   passwordHash  String
   name          String
   timezone      String            // IANA, e.g. "Europe/Berlin" - validated against Intl

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "../lib/db";
 import { loadSeedEnv } from "../lib/env";
 import { logger } from "../lib/logger";
+import { normalizeEmail } from "../lib/validation/common";
 
 const BCRYPT_ROUNDS = 10;
 
@@ -24,9 +25,8 @@ async function seed(): Promise<void> {
     );
   }
 
-  const existing = await prisma.host.findUnique({
-    where: { email: env.SEED_HOST_EMAIL },
-  });
+  const email = normalizeEmail(env.SEED_HOST_EMAIL);
+  const existing = await prisma.host.findUnique({ where: { email } });
   if (existing) {
     logger.info({ event: "seed.skip", reason: "host already exists" });
     return;
@@ -37,7 +37,7 @@ async function seed(): Promise<void> {
 
   const host = await prisma.host.create({
     data: {
-      email: env.SEED_HOST_EMAIL,
+      email,
       passwordHash,
       name: env.SEED_HOST_NAME,
       timezone: env.SEED_HOST_TIMEZONE,
