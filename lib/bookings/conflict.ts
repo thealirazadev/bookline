@@ -33,3 +33,20 @@ export function isRecordNotFound(error: unknown): boolean {
     error.code === "P2025"
   );
 }
+
+// A unique index rejected the write (P2002). Pass the index name, e.g.
+// `EventType_slug_key`, to tell one unique column from another. Prisma reports
+// the index in the message and, depending on the driver, in `meta`; with the
+// pg adapter the column list in `meta.target` may be absent.
+export function isUniqueViolation(error: unknown, constraint: string): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== "P2002"
+  ) {
+    return false;
+  }
+  return (
+    error.message.includes(constraint) ||
+    JSON.stringify(error.meta ?? {}).includes(constraint)
+  );
+}

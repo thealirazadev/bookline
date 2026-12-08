@@ -1,9 +1,17 @@
 import { NextResponse } from "next/server";
+import { isUniqueViolation } from "@/lib/bookings/conflict";
 import { prisma } from "@/lib/db";
-import { handleRouteError, unauthorized, validationError } from "@/lib/errors";
+import {
+  errorResponse,
+  handleRouteError,
+  unauthorized,
+  validationError,
+} from "@/lib/errors";
 import { getSessionHost } from "@/lib/queries/host";
 import {
   EVENT_TYPE_RESPONSE_SELECT,
+  SLUG_IN_USE,
+  SLUG_UNIQUE_INDEX,
   questionCreateRows,
 } from "@/lib/queries/eventTypes";
 import { listAllEventTypes } from "@/lib/queries/eventTypes";
@@ -38,7 +46,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       select: { id: true },
     });
     if (existing) {
-      throw validationError({ slug: "That slug is already in use." });
+      throw validationError({ slug: SLUG_IN_USE });
     }
 
     const { questions, ...scalars } = parsed.data;
@@ -52,6 +60,11 @@ export async function POST(request: Request): Promise<NextResponse> {
     });
     return NextResponse.json({ eventType }, { status: 201 });
   } catch (error) {
+    // The check above can lose a race with a concurrent create or rename;
+    // the unique index is the authority.
+    if (isUniqueViolation(error, SLUG_UNIQUE_INDEX)) {
+      return errorResponse(validationError({ slug: SLUG_IN_USE }));
+    }
     return handleRouteError(error, "api.event-types.create");
   }
 }

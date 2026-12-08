@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATCH as updateEventType } from "@/app/api/event-types/[id]/route";
+import { POST as createEventType } from "@/app/api/event-types/route";
 import { prisma } from "@/lib/db";
 import { getSessionHost } from "@/lib/queries/host";
 
@@ -60,7 +61,13 @@ beforeAll(async () => {
   vi.mocked(getSessionHost).mockResolvedValue(host);
 });
 
-beforeEach(clean);
+beforeEach(async () => {
+  vi.restoreAllMocks();
+  vi.mocked(getSessionHost).mockResolvedValue(
+    await prisma.host.findUniqueOrThrow({ where: { id: hostId } }),
+  );
+  await clean();
+});
 
 afterAll(async () => {
   await clean();
@@ -91,5 +98,52 @@ describe("PATCH /api/event-types/[id]", () => {
       "Thirty minutes to talk through your project.",
     );
     expect(stored.active).toBe(false);
+  });
+});
+
+describe("event type slug clashes", () => {
+  // Simulate a concurrent request winning the race: the route's pre-check sees
+  // no clash, and the unique index rejects the write.
+  function missThePreCheck(): void {
+    vi.spyOn(prisma.eventType, "findUnique").mockResolvedValueOnce(null);
+  }
+
+  it("answers a create that loses the race with 400, not 500", async () => {
+    await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}taken`), hostId },
+    });
+    missThePreCheck();
+
+    const res = await createEventType(
+      jsonRequest(
+        "http://localhost/api/event-types",
+        "POST",
+        fields(`${SLUG_PREFIX}taken`),
+      ),
+    );
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR", fields: { slug: expect.any(String) } },
+    });
+  });
+
+  it("answers a rename that loses the race with 400, not 500", async () => {
+    await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}taken`), hostId },
+    });
+    const other = await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}other`), hostId },
+    });
+    missThePreCheck();
+
+    const res = await patch(other.id, { slug: `${SLUG_PREFIX}taken` });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: { code: "VALIDATION_ERROR", fields: { slug: expect.any(String) } },
+    });
+    const stored = await prisma.eventType.findUniqueOrThrow({
+      where: { id: other.id },
+    });
+    expect(stored.slug).toBe(`${SLUG_PREFIX}other`);
   });
 });

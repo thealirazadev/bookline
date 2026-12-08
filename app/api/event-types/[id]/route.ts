@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { isUniqueViolation } from "@/lib/bookings/conflict";
 import { prisma } from "@/lib/db";
 import {
   ApiError,
+  errorResponse,
   handleRouteError,
   notFound,
   unauthorized,
@@ -9,6 +11,8 @@ import {
 } from "@/lib/errors";
 import {
   EVENT_TYPE_RESPONSE_SELECT,
+  SLUG_IN_USE,
+  SLUG_UNIQUE_INDEX,
   getEventTypeById,
   questionCreateRows,
 } from "@/lib/queries/eventTypes";
@@ -40,7 +44,7 @@ export async function PATCH(
         where: { slug: parsed.data.slug },
         select: { id: true },
       });
-      if (clash) throw validationError({ slug: "That slug is already in use." });
+      if (clash) throw validationError({ slug: SLUG_IN_USE });
     }
 
     const { questions, ...scalars } = parsed.data;
@@ -64,6 +68,11 @@ export async function PATCH(
     });
     return NextResponse.json({ eventType });
   } catch (error) {
+    // The clash check above can lose a race with a concurrent create or
+    // rename; the unique index is the authority.
+    if (isUniqueViolation(error, SLUG_UNIQUE_INDEX)) {
+      return errorResponse(validationError({ slug: SLUG_IN_USE }));
+    }
     return handleRouteError(error, "api.event-types.update");
   }
 }

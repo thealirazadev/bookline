@@ -1,6 +1,10 @@
 import { prisma } from "@/lib/db";
 import type { IntakeQuestionInput } from "@/lib/validation/eventType";
 
+/** Name of the unique index on EventType.slug (Prisma's default naming). */
+export const SLUG_UNIQUE_INDEX = "EventType_slug_key";
+export const SLUG_IN_USE = "That slug is already in use.";
+
 export interface EventTypeSummary {
   slug: string;
   name: string;
