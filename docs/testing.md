@@ -50,6 +50,9 @@ Postgres, not in application code:
   allowed; cancelled rows do not conflict; a reschedule onto its own old range succeeds.
 - Manage paths - cancel bumps SEQUENCE and frees the slot; double cancel refused; reschedule keeps
   the UID, increments SEQUENCE, and rejects cancelled bookings and slots held by another booking.
+- Reschedule picker - the manage availability and slot endpoints offer the times next to the
+  booking that its own buffers hide from the public lists, still hide other bookings, and answer
+  410 once the booking is cancelled or has started.
 - Reschedule and cancel races - a cancel committed inside the caller's own status read makes the
   reschedule (or a second cancel) fail with `BOOKING_NOT_ACTIONABLE`.
 - ics pipeline - one UID with SEQUENCE 0, 1, 2, 3 and METHOD flipping to CANCEL across create,

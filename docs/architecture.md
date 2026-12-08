@@ -36,7 +36,9 @@
 7. Cancel: `POST /api/manage/[token]/cancel` sets status to `cancelled`, frees the slot (the
    exclusion constraint only covers confirmed rows), increments SEQUENCE, and emails both sides a
    METHOD:CANCEL invite for the same UID.
-8. Reschedule: the manage page reuses the same month/day picker; `POST /api/manage/[token]/reschedule`
+8. Reschedule: the manage page reuses the same month/day picker, fed by
+   `GET /api/manage/[token]/availability` and `/slots`, which leave the booking's own block out of
+   the busy ranges so the times next to the current one stay on offer; `POST /api/manage/[token]/reschedule`
    re-runs the full engine validation and the same constraint-guarded transaction, updates the
    times in place, keeps the UID, increments SEQUENCE, and emails both sides the updated invite.
 
@@ -109,6 +111,8 @@ bookline/
       manage/[token]/route.ts     GET: booking details for manage page
       manage/[token]/cancel/route.ts      POST
       manage/[token]/reschedule/route.ts  POST
+      manage/[token]/availability/route.ts  GET: days with a time to move to
+      manage/[token]/slots/route.ts       GET: times to move to on one day
       event-types/route.ts        GET list / POST create (host)
       event-types/[id]/route.ts   PATCH / DELETE (host)
       host/availability/route.ts  GET / PUT weekly rules (host)

@@ -20,6 +20,16 @@ export const slotsQuerySchema = z.object({
   tz: timezoneSchema,
 });
 
+/** GET /api/manage/[token]/availability: the booking fixes the event type. */
+export const manageAvailabilityQuerySchema = availabilityQuerySchema.omit({
+  eventType: true,
+});
+
+/** GET /api/manage/[token]/slots: the booking fixes the event type. */
+export const manageSlotsQuerySchema = slotsQuerySchema.omit({
+  eventType: true,
+});
+
 export const createBookingSchema = z.object({
   eventType: slugSchema,
   startUtc: isoInstantSchema,

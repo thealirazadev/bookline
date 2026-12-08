@@ -38,7 +38,6 @@ export default async function RescheduleBookingPage({
     <main className="mx-auto max-w-[960px] px-4 py-10 md:px-6">
       <ReschedulePanel
         token={token}
-        eventTypeSlug={view.booking.eventType.slug}
         eventName={view.booking.eventType.name}
         initialTimezone={view.booking.inviteeTimezone}
       />

@@ -16,6 +16,7 @@ import {
 } from "@/lib/queries/availability";
 import { loadBookingContext, toUtcIso } from "@/lib/queries/bookings";
 import { slotsForDay } from "@/lib/slots/engine";
+import type { SlotQuery } from "@/lib/slots/types";
 import type { BookingContext } from "@/lib/queries/bookings";
 import { manageUrl } from "@/lib/tokens";
 import type { RescheduleInput } from "@/lib/validation/booking";
@@ -55,6 +56,29 @@ function visitorDate(instant: Date, timezone: string): string {
   );
 }
 
+function isActionable(booking: BookingContext, now: Date): boolean {
+  return (
+    booking.status === "confirmed" &&
+    booking.startUtc.getTime() > now.getTime()
+  );
+}
+
+/**
+ * The engine input for picking a new time for a booking: the same query the
+ * reschedule validates against, so its own block (buffers included) does not
+ * hide the times next to the current one. Throws NOT_FOUND for a missing
+ * booking and BOOKING_NOT_ACTIONABLE once it is cancelled or has started.
+ */
+export async function rescheduleSlotQuery(
+  bookingId: string,
+  now: Date = new Date(),
+): Promise<SlotQuery> {
+  const booking = await loadBookingContext(bookingId);
+  if (!booking) throw notFound();
+  if (!isActionable(booking, now)) throw bookingNotActionable();
+  return buildSlotQuery(toBookableEventType(booking), now, bookingId);
+}
+
 /**
  * Move a confirmed booking to a new instant. Re-runs the engine (excluding this
  * booking's own block so its current slot stays selectable) and the same
@@ -68,12 +92,7 @@ export async function rescheduleBooking(
 ): Promise<RescheduleResult> {
   const booking = await loadBookingContext(bookingId);
   if (!booking) throw notFound();
-  if (
-    booking.status !== "confirmed" ||
-    booking.startUtc.getTime() <= now.getTime()
-  ) {
-    throw bookingNotActionable();
-  }
+  if (!isActionable(booking, now)) throw bookingNotActionable();
 
   const eventType = toBookableEventType(booking);
   const startUtc = new Date(input.startUtc);

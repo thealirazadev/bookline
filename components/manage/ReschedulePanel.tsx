@@ -12,14 +12,12 @@ import type { DayAvailability, Slot } from "@/lib/slots/types";
 
 interface ReschedulePanelProps {
   token: string;
-  eventTypeSlug: string;
   eventName: string;
   initialTimezone: string;
 }
 
 export function ReschedulePanel({
   token,
-  eventTypeSlug,
   eventName,
   initialTimezone,
 }: ReschedulePanelProps) {
@@ -41,29 +39,25 @@ export function ReschedulePanel({
 
   const loadDays = useCallback(async () => {
     setDaysLoading(true);
-    const params = new URLSearchParams({
-      eventType: eventTypeSlug,
-      month,
-      tz: timezone,
-    });
-    const res = await fetch(`/api/availability?${params.toString()}`);
+    // The manage endpoints leave this booking's own time out of the busy
+    // ranges, so the picker offers every time the reschedule accepts.
+    const params = new URLSearchParams({ month, tz: timezone });
+    const res = await fetch(
+      `/api/manage/${token}/availability?${params.toString()}`,
+    );
     setDays(res.ok ? ((await res.json()).days as DayAvailability[]) : []);
     setDaysLoading(false);
-  }, [eventTypeSlug, month, timezone]);
+  }, [token, month, timezone]);
 
   const loadSlots = useCallback(
     async (date: string) => {
       setSlotsLoading(true);
-      const params = new URLSearchParams({
-        eventType: eventTypeSlug,
-        date,
-        tz: timezone,
-      });
-      const res = await fetch(`/api/slots?${params.toString()}`);
+      const params = new URLSearchParams({ date, tz: timezone });
+      const res = await fetch(`/api/manage/${token}/slots?${params.toString()}`);
       setSlots(res.ok ? ((await res.json()).slots as Slot[]) : []);
       setSlotsLoading(false);
     },
-    [eventTypeSlug, timezone],
+    [token, timezone],
   );
 
   useEffect(() => {

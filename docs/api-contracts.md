@@ -182,6 +182,16 @@ Malformed or mismatched -> 404 `TOKEN_INVALID`. Cancelled or past booking -> 410
 
 Sets status `cancelled`, frees the slot, increments SEQUENCE, emails both sides METHOD:CANCEL.
 
+### GET /api/manage/[token]/availability and GET /api/manage/[token]/slots
+
+The reschedule picker's data. Same query and response as `GET /api/availability` (`month`, `tz`)
+and `GET /api/slots` (`date`, `tz`), without `eventType` (the booking fixes it; the availability
+response also omits the `eventType` object). The booking's own block, buffers included, is not
+counted as busy, so the lists match what the reschedule below accepts: with buffers, the slots
+right before and after the current time are offered here even though `/api/slots` hides them.
+Works while the event type is deactivated, like the reschedule itself. Cancelled or past booking
+-> 410 `BOOKING_NOT_ACTIONABLE`.
+
 ### POST /api/manage/[token]/reschedule
 
 ```json
