@@ -82,6 +82,7 @@ mail clients. Check these by hand when a change touches them.
 ```
 docker compose up -d          # Postgres + Mailpit
 npm ci                        # exact pinned versions from package-lock.json
+npx prisma generate           # build the Prisma client (not run on install or migrate)
 npx prisma migrate deploy     # apply migrations (btree_gist + booking_no_overlap)
 npm run db:seed               # seed host + example event type
 

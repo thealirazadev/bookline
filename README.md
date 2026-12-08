@@ -99,7 +99,7 @@ rationale lives in `docs/architecture.md` and `docs/decisions.md`.
 
 ## Requirements
 
-- Node.js 20+ (developed on 24)
+- Node.js 20.19+, 22.12+ or 24 (Prisma 7's minimum; developed on 24)
 - Docker (for Postgres 16 and Mailpit)
 
 ## Install
@@ -118,6 +118,7 @@ Bring up Postgres 16 and Mailpit, apply migrations, seed, then start the app:
 
 ```bash
 docker compose up -d        # Postgres on 5432, Mailpit SMTP 1025 / UI 8025
+npx prisma generate         # build the Prisma client (Prisma 7 no longer does it on install)
 npx prisma migrate deploy   # or: npx prisma migrate dev
 npm run db:seed             # host + example event type from SEED_HOST_*
 npm run dev                 # http://localhost:3000

@@ -24,17 +24,21 @@ docker compose up -d
 # 2. Install exact, pinned dependencies.
 npm ci
 
-# 3. Copy the environment template and adjust if needed.
+# 3. Build the Prisma client. Prisma 7 does not generate it on install or
+#    migrate, and the app, seed and tests all import it.
+npx prisma generate
+
+# 4. Copy the environment template and adjust if needed.
 cp .env.example .env
 
-# 4. Apply migrations. This creates the btree_gist extension and the
+# 5. Apply migrations. This creates the btree_gist extension and the
 #    booking_no_overlap exclusion constraint the concurrency tests depend on.
 npx prisma migrate deploy
 
-# 5. Seed the single host account and an example event type.
+# 6. Seed the single host account and an example event type.
 npm run db:seed
 
-# 6. Run the app.
+# 7. Run the app.
 npm run dev
 ```
 
@@ -63,7 +67,8 @@ npm run build            # next build (production)
 pipeline, or reminders - that is where the database-enforced guarantees
 (`simultaneous-booking-single-winner`, exclusion-constraint semantics, reminder idempotency) are
 verified. If the integration suite cannot find a database, start the compose stack first and re-run
-`npx prisma migrate deploy`.
+`npx prisma migrate deploy`. A `Cannot find module '.prisma/client/default'` error means the client
+was never generated: run `npx prisma generate`.
 
 The Playwright end-to-end smoke test (`npm run test:e2e`) is a local-only check: it needs a browser
 download plus a booted `next start` and a live Mailpit inbox, so it is intentionally not part of CI.
