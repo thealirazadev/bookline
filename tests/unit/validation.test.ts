@@ -11,6 +11,7 @@ import {
   timezoneSchema,
 } from "@/lib/validation/common";
 import {
+  EVENT_TYPE_LIMITS,
   eventTypeCreateSchema,
   eventTypePatchSchema,
 } from "@/lib/validation/eventType";
@@ -116,8 +117,31 @@ describe("event type bounds", () => {
   });
 
   it("rejects a horizon below one day", () => {
-    const result = eventTypeCreateSchema.safeParse({ ...base, maxDaysAhead: 0 });
+    const result = eventTypeCreateSchema.safeParse({
+      ...base,
+      maxDaysAhead: 0,
+    });
     expect(result.success).toBe(false);
+  });
+
+  it.each([
+    ["durationMin", 24 * 60],
+    ["bufferBeforeMin", 24 * 60],
+    ["bufferAfterMin", 24 * 60],
+    ["minNoticeMin", 365 * 24 * 60],
+    ["maxDaysAhead", 730],
+    ["reminderLeadMin", 7 * 24 * 60],
+  ] as const)("caps %s at %i", (field, max) => {
+    expect(EVENT_TYPE_LIMITS[field]).toBe(max);
+    expect(
+      eventTypeCreateSchema.safeParse({ ...base, [field]: max }).success,
+    ).toBe(true);
+    const over = eventTypeCreateSchema.safeParse({ ...base, [field]: max + 1 });
+    expect(over.success).toBe(false);
+    expect(over.error?.issues[0]?.path).toEqual([field]);
+    expect(eventTypePatchSchema.safeParse({ [field]: max + 1 }).success).toBe(
+      false,
+    );
   });
 
   it("rejects a duplicate-invalid slug shape", () => {

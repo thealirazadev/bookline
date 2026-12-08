@@ -249,12 +249,12 @@ EventType {
   name              String
   slug              String  @unique   // public URL segment
   description       String            // may be empty
-  durationMin       Int               // > 0
-  bufferBeforeMin   Int               // >= 0, blocks time before the appointment
-  bufferAfterMin    Int               // >= 0, blocks time after
-  minNoticeMin      Int               // >= 0, earliest bookable = now + minNotice
-  maxDaysAhead      Int               // >= 1, horizon in host-local days
-  reminderLeadMin   Int               // >= 0; 0 disables reminders for this type
+  durationMin       Int               // 1..1440
+  bufferBeforeMin   Int               // 0..1440, blocks time before the appointment
+  bufferAfterMin    Int               // 0..1440, blocks time after
+  minNoticeMin      Int               // 0..525600 (365 days), earliest bookable = now + minNotice
+  maxDaysAhead      Int               // 1..730, horizon in host-local days
+  reminderLeadMin   Int               // 0..10080 (7 days); 0 disables reminders for this type
   active            Boolean           // inactive: hidden publicly, history kept
   createdAt / updatedAt
 }

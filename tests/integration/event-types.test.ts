@@ -101,6 +101,40 @@ describe("PATCH /api/event-types/[id]", () => {
   });
 });
 
+describe("event type upper limits", () => {
+  // Values past a Postgres integer used to reach the insert and fail as 500.
+  it("answers an out-of-range create with a field error, not 500", async () => {
+    const res = await createEventType(
+      jsonRequest("http://localhost/api/event-types", "POST", {
+        ...fields(`${SLUG_PREFIX}huge`),
+        durationMin: 3_000_000_000,
+        maxDaysAhead: 100_000,
+      }),
+    );
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: {
+        code: "VALIDATION_ERROR",
+        fields: {
+          durationMin: expect.any(String),
+          maxDaysAhead: expect.any(String),
+        },
+      },
+    });
+  });
+
+  it("answers an out-of-range patch with a field error, not 500", async () => {
+    const created = await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}bounded`), hostId },
+    });
+    const res = await patch(created.id, { reminderLeadMin: 3_000_000_000 });
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toMatchObject({
+      error: { fields: { reminderLeadMin: expect.any(String) } },
+    });
+  });
+});
+
 describe("event type slug clashes", () => {
   // Simulate a concurrent request winning the race: the route's pre-check sees
   // no clash, and the unique index rejects the write.

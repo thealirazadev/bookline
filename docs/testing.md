@@ -29,8 +29,8 @@ database-enforced behaviors (booking concurrency, guarded state transitions, rem
 - **Manage tokens (`tests/unit/tokens.test.ts`)** - round trip, wrong secret, tampered payload or
   signature, truncation, missing separator, non-canonical payload encoding.
 - **Validation schemas (`tests/unit/validation.test.ts`)** - weekly rule overlap detection
-  including midnight-crossing pairs, event type bounds (duration > 0, buffers >= 0, horizon >= 1,
-  slug shape), invalid IANA zones, invalid emails.
+  including midnight-crossing pairs, event type bounds (duration 1-1440, buffers 0-1440, horizon
+  1-730, upper caps on notice and reminder lead, slug shape), invalid IANA zones, invalid emails.
 
 ### Component tests - Vitest + Testing Library (jsdom), also in the `unit` project
 - `MonthGrid`: availability in each cell's accessible name, arrow-key navigation, Enter selects

@@ -266,6 +266,11 @@ Auth.js owns `/api/auth/*` (sign-in, sign-out, session). Everything below return
 { "eventType": { "id": "et_01h2k4", "slug": "intro-call", "questions": [ ... ], "...": "all fields above" } }
 ```
 
+Timing fields are whole minutes (days for `maxDaysAhead`) within these bounds, else 400
+`VALIDATION_ERROR` with the field named: `durationMin` 1-1440, `bufferBeforeMin` and
+`bufferAfterMin` 0-1440, `minNoticeMin` 0-525600, `maxDaysAhead` 1-730, `reminderLeadMin`
+0-10080 (0 disables reminders).
+
 `questions` (optional, v2) is an ordered array of intake questions; display order is the array
 index. `type` is `short_text | long_text | single_choice`; single choice needs >= 2 unique
 `options` and other types must send an empty `options`. Max 25 questions. Field errors surface as

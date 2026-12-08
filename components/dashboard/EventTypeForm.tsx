@@ -11,7 +11,10 @@ import {
   type QuestionDraft,
 } from "@/components/dashboard/QuestionsEditor";
 import type { EventTypeRecord } from "@/lib/queries/eventTypes";
-import type { QuestionType } from "@/lib/validation/eventType";
+import {
+  EVENT_TYPE_LIMITS,
+  type QuestionType,
+} from "@/lib/validation/eventType";
 
 type FieldErrors = Record<string, string>;
 
@@ -186,6 +189,12 @@ export function EventTypeForm({ eventType }: { eventType?: EventTypeRecord }) {
             label={field.label}
             type="number"
             inputMode="numeric"
+            min={
+              field.key === "durationMin" || field.key === "maxDaysAhead"
+                ? 1
+                : 0
+            }
+            max={EVENT_TYPE_LIMITS[field.key]}
             value={values[field.key as keyof typeof values] as string}
             onChange={(e) => update(field.key, e.target.value)}
             error={errors[field.key]}

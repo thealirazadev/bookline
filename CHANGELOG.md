@@ -46,5 +46,10 @@ been tagged yet; everything below is the current, unreleased state of `main`.
   `WARNING` naming their host ids; each of them can still sign in with the email spelled exactly as
   stored. To find such rows later:
   `SELECT lower(btrim(email)), array_agg(id) FROM "Host" GROUP BY 1 HAVING count(*) > 1;`
+- Event type timing fields have upper limits: duration and each buffer at most 1440 minutes,
+  minimum notice at most 525600 minutes (365 days), max days ahead at most 730, and reminder lead
+  at most 10080 minutes (7 days). Larger values are refused with a field error (they used to fail
+  as a 500 once they overflowed). Existing event types above a limit keep working, but saving one
+  from the edit form asks for a value within the limit.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main

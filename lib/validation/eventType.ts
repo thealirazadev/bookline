@@ -61,6 +61,19 @@ export const questionsSchema = z
 
 export type IntakeQuestionInput = z.infer<typeof intakeQuestionInputSchema>;
 
+// Upper bounds on an event type's timing fields. Past these the values stop
+// making sense for a booking page, and large enough ones overflow the integer
+// columns or the slot engine's date maths; rejecting them here turns that into
+// a field error instead of a 500.
+export const EVENT_TYPE_LIMITS = {
+  durationMin: 24 * 60,
+  bufferBeforeMin: 24 * 60,
+  bufferAfterMin: 24 * 60,
+  minNoticeMin: 365 * 24 * 60,
+  maxDaysAhead: 730,
+  reminderLeadMin: 7 * 24 * 60,
+} as const;
+
 // Shared field rules. Defaults are applied only on create: a PATCH that omits a
 // field must leave it untouched, so the patch schema is built from these
 // default-free rules rather than from the create schema.
@@ -71,27 +84,45 @@ const eventTypeFields = {
   durationMin: z
     .number()
     .int()
-    .positive({ message: "Duration must be greater than 0." }),
+    .positive({ message: "Duration must be greater than 0." })
+    .max(EVENT_TYPE_LIMITS.durationMin, {
+      message: "Duration can be at most 24 hours (1440 minutes).",
+    }),
   bufferBeforeMin: z
     .number()
     .int()
-    .min(0, { message: "Buffer cannot be negative." }),
+    .min(0, { message: "Buffer cannot be negative." })
+    .max(EVENT_TYPE_LIMITS.bufferBeforeMin, {
+      message: "Buffer can be at most 24 hours (1440 minutes).",
+    }),
   bufferAfterMin: z
     .number()
     .int()
-    .min(0, { message: "Buffer cannot be negative." }),
+    .min(0, { message: "Buffer cannot be negative." })
+    .max(EVENT_TYPE_LIMITS.bufferAfterMin, {
+      message: "Buffer can be at most 24 hours (1440 minutes).",
+    }),
   minNoticeMin: z
     .number()
     .int()
-    .min(0, { message: "Minimum notice cannot be negative." }),
+    .min(0, { message: "Minimum notice cannot be negative." })
+    .max(EVENT_TYPE_LIMITS.minNoticeMin, {
+      message: "Minimum notice can be at most 365 days (525600 minutes).",
+    }),
   maxDaysAhead: z
     .number()
     .int()
-    .min(1, { message: "Max days ahead must be at least 1." }),
+    .min(1, { message: "Max days ahead must be at least 1." })
+    .max(EVENT_TYPE_LIMITS.maxDaysAhead, {
+      message: "Max days ahead can be at most 730.",
+    }),
   reminderLeadMin: z
     .number()
     .int()
-    .min(0, { message: "Reminder lead cannot be negative." }),
+    .min(0, { message: "Reminder lead cannot be negative." })
+    .max(EVENT_TYPE_LIMITS.reminderLeadMin, {
+      message: "Reminder lead can be at most 7 days (10080 minutes).",
+    }),
   active: z.boolean(),
   questions: questionsSchema.optional(),
 };
