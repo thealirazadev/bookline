@@ -6,7 +6,10 @@ import {
 } from "@/lib/validation/availability";
 import { createBookingSchema } from "@/lib/validation/booking";
 import { timezoneSchema } from "@/lib/validation/common";
-import { eventTypeCreateSchema } from "@/lib/validation/eventType";
+import {
+  eventTypeCreateSchema,
+  eventTypePatchSchema,
+} from "@/lib/validation/eventType";
 
 describe("weekly rule overlap detection", () => {
   it("flags two overlapping windows on the same weekday", () => {
@@ -119,6 +122,40 @@ describe("event type bounds", () => {
       slug: "Not A Slug",
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("event type patch", () => {
+  it("leaves out every field the request did not send", () => {
+    // A create fills description and active with defaults; a partial update
+    // must not, or renaming an event type would wipe its description and
+    // reactivate it.
+    const result = eventTypePatchSchema.parse({ slug: "renamed" });
+    expect(result).toEqual({ slug: "renamed" });
+  });
+
+  it("still validates the fields it does send", () => {
+    expect(eventTypePatchSchema.safeParse({ durationMin: 0 }).success).toBe(
+      false,
+    );
+    expect(eventTypePatchSchema.parse({ active: false })).toEqual({
+      active: false,
+    });
+  });
+
+  it("keeps the create defaults", () => {
+    const result = eventTypeCreateSchema.parse({
+      name: "Intro",
+      slug: "intro",
+      durationMin: 30,
+      bufferBeforeMin: 0,
+      bufferAfterMin: 0,
+      minNoticeMin: 0,
+      maxDaysAhead: 30,
+      reminderLeadMin: 0,
+    });
+    expect(result.description).toBe("");
+    expect(result.active).toBe(true);
   });
 });
 

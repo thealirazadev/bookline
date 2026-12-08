@@ -61,10 +61,13 @@ export const questionsSchema = z
 
 export type IntakeQuestionInput = z.infer<typeof intakeQuestionInputSchema>;
 
-export const eventTypeCreateSchema = z.object({
+// Shared field rules. Defaults are applied only on create: a PATCH that omits a
+// field must leave it untouched, so the patch schema is built from these
+// default-free rules rather than from the create schema.
+const eventTypeFields = {
   name: z.string().trim().min(1, { message: "Enter a name." }).max(200),
   slug: slugSchema,
-  description: z.string().trim().max(2000).default(""),
+  description: z.string().trim().max(2000),
   durationMin: z
     .number()
     .int()
@@ -89,11 +92,17 @@ export const eventTypeCreateSchema = z.object({
     .number()
     .int()
     .min(0, { message: "Reminder lead cannot be negative." }),
-  active: z.boolean().default(true),
+  active: z.boolean(),
   questions: questionsSchema.optional(),
+};
+
+export const eventTypeCreateSchema = z.object({
+  ...eventTypeFields,
+  description: eventTypeFields.description.default(""),
+  active: eventTypeFields.active.default(true),
 });
 
-export const eventTypePatchSchema = eventTypeCreateSchema.partial();
+export const eventTypePatchSchema = z.object(eventTypeFields).partial();
 
 export type EventTypeCreateInput = z.infer<typeof eventTypeCreateSchema>;
 export type EventTypePatchInput = z.infer<typeof eventTypePatchSchema>;
