@@ -5,7 +5,11 @@ import {
   weeklyRulesSchema,
 } from "@/lib/validation/availability";
 import { createBookingSchema } from "@/lib/validation/booking";
-import { timezoneSchema } from "@/lib/validation/common";
+import {
+  dateSchema,
+  monthSchema,
+  timezoneSchema,
+} from "@/lib/validation/common";
 import {
   eventTypeCreateSchema,
   eventTypePatchSchema,
@@ -163,6 +167,27 @@ describe("input guards", () => {
   it("rejects an invalid IANA timezone", () => {
     expect(timezoneSchema.safeParse("Mars/Olympus").success).toBe(false);
     expect(timezoneSchema.safeParse("America/New_York").success).toBe(true);
+  });
+
+  it("rejects calendar dates that do not exist", () => {
+    // These pass a digits-only pattern; stored as an override or blackout
+    // they could never match a real day, and /api/slots answered 200 empty.
+    for (const bad of [
+      "2026-02-30",
+      "2026-13-01",
+      "2026-00-10",
+      "2026-04-31",
+    ]) {
+      expect(dateSchema.safeParse(bad).success, bad).toBe(false);
+    }
+    expect(dateSchema.safeParse("2028-02-29").success).toBe(true);
+    expect(dateSchema.safeParse("2026-12-31").success).toBe(true);
+  });
+
+  it("rejects months that do not exist", () => {
+    expect(monthSchema.safeParse("2026-13").success).toBe(false);
+    expect(monthSchema.safeParse("2026-00").success).toBe(false);
+    expect(monthSchema.safeParse("2026-12").success).toBe(true);
   });
 
   it("rejects an invalid booking email", () => {
