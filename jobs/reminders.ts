@@ -70,6 +70,8 @@ async function sendReminderFor(claim: ClaimedReminder): Promise<SendOutcome> {
 /**
  * Lease up to one batch of due reminders. A row is claimable while it has no
  * reminderSentAt and its reminderNextAttemptAt (lease or backoff) has passed.
+ * A booking made after its reminder window opened is never claimed: its
+ * confirmation went out moments ago, so a reminder would only repeat it.
  * SKIP LOCKED plus the re-checked WHERE means two concurrent runs never lease
  * the same row; the lease is a timestamp, so a process that dies mid-send only
  * delays that reminder until the lease runs out instead of losing it.
@@ -87,6 +89,7 @@ async function claimBatch(now: Date): Promise<ClaimedReminder[]> {
         AND e."reminderLeadMin" > 0
         AND b."startUtc" > ${now}
         AND b."startUtc" <= ${now}::timestamptz + make_interval(mins => e."reminderLeadMin")
+        AND b."createdAt" < b."startUtc" - make_interval(mins => e."reminderLeadMin")
       ORDER BY b."startUtc"
       LIMIT ${REMINDER_BATCH_SIZE}
       FOR UPDATE OF b SKIP LOCKED

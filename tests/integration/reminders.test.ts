@@ -69,12 +69,18 @@ afterAll(async () => {
 });
 
 // One-minute bookings laid end to end inside the 60-minute lead, so several
-// due reminders can coexist under the no-overlap constraint.
-async function createDueBooking(now: Date, index = 0): Promise<string> {
+// due reminders can coexist under the no-overlap constraint. They were made a
+// day earlier, before the window opened, unless `createdAt` says otherwise.
+async function createDueBooking(
+  now: Date,
+  index = 0,
+  createdAt: Date = new Date(now.getTime() - 24 * 60 * 60_000),
+): Promise<string> {
   const start = new Date(now.getTime() + (1 + index) * 60_000);
   const end = new Date(start.getTime() + 60_000);
   const booking = await prisma.booking.create({
     data: {
+      createdAt,
       hostId,
       eventTypeId,
       inviteeName: "Reminder Invitee",
@@ -302,6 +308,37 @@ describe("reminder idempotency", () => {
     const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
     expect(row.reminderAttempts).toBe(0);
     expect(row.reminderNextAttemptAt).toBeNull();
+  });
+
+  it("skips a booking made inside its reminder window", async () => {
+    // Booked 30 minutes before a start that is 60 minutes out: the
+    // confirmation just went out, so a reminder would arrive right after it.
+    const now = new Date();
+    const id = await createDueBooking(
+      now,
+      0,
+      new Date(now.getTime() - 30 * 60_000),
+    );
+
+    expect(await runReminders(now)).toBe(0);
+    expect(vi.mocked(sendMail)).not.toHaveBeenCalled();
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt).toBeNull();
+  });
+
+  it("reminds a booking made just before its reminder window opened", async () => {
+    const now = new Date();
+    const start = new Date(now.getTime() + 60_000);
+    // The window for this start opened 59 minutes ago (60-minute lead).
+    const id = await createDueBooking(
+      now,
+      0,
+      new Date(start.getTime() - 60 * 60_000 - 1),
+    );
+
+    expect(await runReminders(now)).toBe(1);
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.reminderSentAt).not.toBeNull();
   });
 
   it("never reminds a cancelled booking", async () => {

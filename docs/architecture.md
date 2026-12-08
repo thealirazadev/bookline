@@ -60,7 +60,8 @@
     then sends one reminder email per leased booking and only then sets `reminderSentAt`. The lease
     makes a double-fire harmless and a crash mid-send recoverable (at-least-once delivery); a failed
     send moves `reminderNextAttemptAt` out with exponential backoff, 1 to 30 minutes, until the
-    booking starts. Trade-off: this assumes one long-running server process; a serverless deploy
+    booking starts. A booking made inside its own reminder window is skipped (its confirmation was
+    just sent). Trade-off: this assumes one long-running server process; a serverless deploy
     would need an external cron hitting a protected route instead - documented, out of scope for v1.
 
 ```

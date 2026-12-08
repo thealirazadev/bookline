@@ -187,3 +187,10 @@ reminded nor push its first attempt back.
 The guarantee moves from at-most-once to at-least-once. A duplicate needs a send that the relay
 accepted followed by a crash before the one-row `UPDATE` that marks it, and the lease is far longer
 than a bounded SMTP send; a second reminder in that rare case is a better failure than none.
+
+A booking made after its reminder window had already opened (booked 30 minutes before a start with
+a 60-minute lead) is never claimed: the confirmation email went out moments earlier with the same
+time and manage link, so a reminder straight after it is noise. The claim compares `createdAt` with
+`startUtc - reminderLeadMin` (current lead). A reschedule into the window is not covered by this:
+the row's `createdAt` predates the window, so the new time still gets its reminder after the
+reschedule email.

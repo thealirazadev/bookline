@@ -51,5 +51,8 @@ been tagged yet; everything below is the current, unreleased state of `main`.
   at most 10080 minutes (7 days). Larger values are refused with a field error (they used to fail
   as a 500 once they overflowed). Existing event types above a limit keep working, but saving one
   from the edit form asks for a value within the limit.
+- No reminder is sent for a booking made inside its reminder window (for example booked 30 minutes
+  ahead with a 60-minute lead); the confirmation email just went out. Bookings made before the
+  window opened are reminded as before.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main
