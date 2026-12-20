@@ -56,5 +56,7 @@ been tagged yet; everything below is the current, unreleased state of `main`.
   window opened are reminded as before.
 - The dashboard's past bookings are paged, 25 per page, newest first, with Newer and Older links
   (`/dashboard?past=2`); upcoming bookings still show in full.
+- `docker compose` publishes Postgres (5432) and Mailpit (1025, 8025) on 127.0.0.1 only, so the
+  dev database with its public password and the open mailbox are not reachable from the network.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main

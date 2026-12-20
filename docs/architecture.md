@@ -61,8 +61,9 @@
     makes a double-fire harmless and a crash mid-send recoverable (at-least-once delivery); a failed
     send moves `reminderNextAttemptAt` out with exponential backoff, 1 to 30 minutes, until the
     booking starts. A booking made inside its own reminder window is skipped (its confirmation was
-    just sent). Trade-off: this assumes one long-running server process; a serverless deploy
-    would need an external cron hitting a protected route instead - documented, out of scope for v1.
+    just sent). Trade-off: this assumes one long-running server process; a serverless or
+    multi-instance deploy runs `npm run reminders:once` (and `npm run emails:once`) from an
+    external cron instead.
 
 ```
 Visitor browser                         Host browser
