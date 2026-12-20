@@ -130,7 +130,7 @@ If host port 5432 is already in use, publish Postgres on another port and point
 ```bash
 docker run -d --name bookline-postgres \
   -e POSTGRES_USER=bookline -e POSTGRES_PASSWORD=bookline -e POSTGRES_DB=bookline \
-  -p 5433:5432 postgres:16
+  -p 127.0.0.1:5433:5432 postgres:16
 # then set DATABASE_URL=postgresql://bookline:bookline@localhost:5433/bookline
 ```
 

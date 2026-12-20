@@ -7,8 +7,10 @@ services:
       POSTGRES_USER: bookline
       POSTGRES_PASSWORD: bookline
       POSTGRES_DB: bookline
+    # Published on loopback only: the dev password above is public, so the
+    # database must not be reachable from other machines on the network.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - bookline-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -21,9 +23,11 @@ services:
     image: axllent/mailpit:latest
     container_name: bookline-mailpit
     restart: unless-stopped
+    # Loopback only: the SMTP port accepts mail without auth and the UI shows
+    # every message (manage links included) to anyone who can reach it.
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
 volumes:
   bookline-pgdata:
