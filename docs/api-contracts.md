@@ -45,7 +45,8 @@ route handlers have no built-in size limit. A declared `Content-Length` over the
 before reading, and a chunked body is abandoned as soon as it passes it. Limits sit well above the
 largest valid payload: 256 KB for `POST /api/bookings`, 16 KB for the manage-link cancel and
 reschedule routes, and 1 MB for signed-in host writes. An empty or malformed body is still answered
-with a 400 `VALIDATION_ERROR`.
+with a 400 `VALIDATION_ERROR`. Posts to Auth.js under `/api/auth/*` (sign-in, sign-out) are capped
+at 16 KB the same way before Auth.js reads them.
 
 ## Public booking endpoints
 

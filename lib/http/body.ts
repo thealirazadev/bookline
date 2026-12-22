@@ -29,12 +29,43 @@ export async function readJsonBody(
   maxBytes: number,
   fallback: unknown = null,
 ): Promise<unknown> {
+  const bytes = await readBodyBytes(request, maxBytes);
+  if (bytes.byteLength === 0) return fallback;
+
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return fallback;
+  }
+  if (text.trim() === "") return fallback;
+
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Sign-in and sign-out posts: a CSRF token, an email and a password. */
+export const AUTH_BODY_LIMIT = 16 * 1024;
+
+/**
+ * Read a request body of at most `maxBytes` bytes, whatever its type, with the
+ * same refusal rules as {@link readJsonBody}: a declared Content-Length over
+ * the limit, or a stream that passes it, throws a 413 PAYLOAD_TOO_LARGE. An
+ * absent body reads as zero bytes.
+ */
+export async function readBodyBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const declared = request.headers.get("content-length");
   if (declared !== null && /^\d+$/.test(declared.trim())) {
     if (Number(declared.trim()) > maxBytes) throw payloadTooLarge(maxBytes);
   }
 
-  if (!request.body) return fallback;
+  if (!request.body) return new Uint8Array(0);
 
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -56,18 +87,5 @@ export async function readJsonBody(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return fallback;
-  }
-  if (text.trim() === "") return fallback;
-
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return fallback;
-  }
+  return bytes;
 }

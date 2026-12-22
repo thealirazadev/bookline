@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/errors";
-import { readJsonBody } from "@/lib/http/body";
+import { readBodyBytes, readJsonBody } from "@/lib/http/body";
 
 const URL_ = "http://localhost/api/test";
 
@@ -96,5 +96,22 @@ describe("readJsonBody", () => {
     await expect(readJsonBody(jsonRequest("{nope"), 64)).resolves.toBeNull();
     const invalid = streamedRequest([new Uint8Array([0x7b, 0xff, 0x7d])]);
     await expect(readJsonBody(invalid, 64, {})).resolves.toEqual({});
+  });
+});
+
+describe("readBodyBytes", () => {
+  it("returns the raw bytes, whatever the content type", async () => {
+    const bytes = new Uint8Array([0xff, 0x00, 0x61]);
+    const request = new Request(URL_, { method: "POST", body: bytes });
+    await expect(readBodyBytes(request, 3)).resolves.toEqual(bytes);
+  });
+
+  it("reads an absent body as zero bytes", async () => {
+    const request = new Request(URL_, { method: "POST" });
+    await expect(readBodyBytes(request, 3)).resolves.toHaveLength(0);
+  });
+
+  it("refuses one byte over the limit", async () => {
+    await expectTooLarge(readBodyBytes(jsonRequest("abcd"), 3));
   });
 });

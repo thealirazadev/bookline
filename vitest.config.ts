@@ -44,6 +44,9 @@ export default defineConfig({
           testTimeout: 30000,
           hookTimeout: 30000,
           setupFiles: ["tests/setup.integration.ts"],
+          // next-auth imports "next/server" without an extension, which
+          // Node's ESM loader cannot resolve; bundling it through Vite can.
+          server: { deps: { inline: ["next-auth"] } },
         },
       },
     ],
