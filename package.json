@@ -40,7 +40,8 @@
     },
     "tinypool": "2.2.0",
     "cross-spawn": "7.1.2",
-    "effect": "3.22.6"
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

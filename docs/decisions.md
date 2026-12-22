@@ -155,7 +155,9 @@ bookline does not use (credentials login, its own mailer). Rather than setting
 `legacy-peer-deps=true` repo-wide, `package.json` overrides nodemailer only under `next-auth`, so
 the one deliberate deviation is stated and peer checking stays on everywhere else. Next pins
 `postcss` and `sharp` to versions with published advisories, and no Next upgrade clears them, so
-both are overridden under `next`. npm applies a new override only on a full re-resolve of the
+both are overridden under `next`. The Prisma CLI pins `mysql2` exactly, to a version with a
+published advisory; it is only loaded by Prisma Studio for MySQL databases, never by bookline, so
+it is overridden to a patched release until a Prisma release moves the pin. npm applies a new override only on a full re-resolve of the
 lockfile, not on a plain `npm install` over an existing one. Auth.js also needs `trustHost: true`
 for a self-hosted `next start` deploy, or every `/api/auth/*` call fails with UntrustedHost.
 
