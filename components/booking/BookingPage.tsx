@@ -1,7 +1,7 @@
 "use client";
 
 import { DateTime } from "luxon";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookingConfirmation,
   type BookingConfirmationData,
@@ -58,7 +58,16 @@ export function BookingPage({ eventType }: { eventType: BookingEventType }) {
 
   const todayIso = DateTime.now().setZone(timezone).toISODate() ?? "";
 
+  // Each load takes a number and only the newest one may write its answer.
+  // Switching months, days or zones quickly leaves earlier requests in flight,
+  // and one that lands late would otherwise replace the newer list: the grid
+  // would mark the wrong month's days, and the times listed under one date
+  // could belong to another, so a visitor could book a time they never meant.
+  const daysRequest = useRef(0);
+  const slotsRequest = useRef(0);
+
   const loadDays = useCallback(async () => {
+    const request = ++daysRequest.current;
     setDaysLoading(true);
     setError(null);
     try {
@@ -70,17 +79,20 @@ export function BookingPage({ eventType }: { eventType: BookingEventType }) {
       const res = await fetch(`/api/availability?${params.toString()}`);
       if (!res.ok) throw new Error("availability");
       const data = (await res.json()) as { days: DayAvailability[] };
+      if (request !== daysRequest.current) return;
       setDays(data.days);
     } catch {
+      if (request !== daysRequest.current) return;
       setError("We couldn't load availability. Please try again.");
       setDays([]);
     } finally {
-      setDaysLoading(false);
+      if (request === daysRequest.current) setDaysLoading(false);
     }
   }, [eventType.slug, month, timezone]);
 
   const loadSlots = useCallback(
     async (date: string) => {
+      const request = ++slotsRequest.current;
       setSlotsLoading(true);
       setError(null);
       try {
@@ -92,12 +104,14 @@ export function BookingPage({ eventType }: { eventType: BookingEventType }) {
         const res = await fetch(`/api/slots?${params.toString()}`);
         if (!res.ok) throw new Error("slots");
         const data = (await res.json()) as { slots: Slot[] };
+        if (request !== slotsRequest.current) return;
         setSlots(data.slots);
       } catch {
+        if (request !== slotsRequest.current) return;
         setError("We couldn't load times. Please try again.");
         setSlots([]);
       } finally {
-        setSlotsLoading(false);
+        if (request === slotsRequest.current) setSlotsLoading(false);
       }
     },
     [eventType.slug, timezone],
@@ -138,8 +152,12 @@ export function BookingPage({ eventType }: { eventType: BookingEventType }) {
   const handleSlotTaken = (message: string, refreshed: Slot[] | null) => {
     setToast(message);
     setSelectedSlot(null);
-    if (refreshed) setSlots(refreshed);
-    else if (selectedDate) void loadSlots(selectedDate);
+    if (refreshed) {
+      // Newer than any load still in flight, so that load must not win.
+      slotsRequest.current += 1;
+      setSlotsLoading(false);
+      setSlots(refreshed);
+    } else if (selectedDate) void loadSlots(selectedDate);
     void loadDays();
   };
 

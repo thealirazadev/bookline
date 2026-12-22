@@ -2,7 +2,7 @@
 
 import { DateTime } from "luxon";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MonthGrid } from "@/components/booking/MonthGrid";
 import { SlotList } from "@/components/booking/SlotList";
 import { TimezoneSelect } from "@/components/booking/TimezoneSelect";
@@ -37,24 +37,48 @@ export function ReschedulePanel({
 
   const todayIso = DateTime.now().setZone(timezone).toISODate() ?? "";
 
+  // Only the newest load of each list may write it, so a slow answer for a
+  // month, day or zone the invitee already left cannot replace the current
+  // one. A failed request shows an empty list instead of loading forever.
+  const daysRequest = useRef(0);
+  const slotsRequest = useRef(0);
+
   const loadDays = useCallback(async () => {
+    const request = ++daysRequest.current;
     setDaysLoading(true);
     // The manage endpoints leave this booking's own time out of the busy
     // ranges, so the picker offers every time the reschedule accepts.
     const params = new URLSearchParams({ month, tz: timezone });
-    const res = await fetch(
-      `/api/manage/${token}/availability?${params.toString()}`,
-    );
-    setDays(res.ok ? ((await res.json()).days as DayAvailability[]) : []);
+    let next: DayAvailability[] = [];
+    try {
+      const res = await fetch(
+        `/api/manage/${token}/availability?${params.toString()}`,
+      );
+      if (res.ok) next = ((await res.json()) as { days: DayAvailability[] }).days;
+    } catch {
+      next = [];
+    }
+    if (request !== daysRequest.current) return;
+    setDays(next);
     setDaysLoading(false);
   }, [token, month, timezone]);
 
   const loadSlots = useCallback(
     async (date: string) => {
+      const request = ++slotsRequest.current;
       setSlotsLoading(true);
       const params = new URLSearchParams({ date, tz: timezone });
-      const res = await fetch(`/api/manage/${token}/slots?${params.toString()}`);
-      setSlots(res.ok ? ((await res.json()).slots as Slot[]) : []);
+      let next: Slot[] = [];
+      try {
+        const res = await fetch(
+          `/api/manage/${token}/slots?${params.toString()}`,
+        );
+        if (res.ok) next = ((await res.json()) as { slots: Slot[] }).slots;
+      } catch {
+        next = [];
+      }
+      if (request !== slotsRequest.current) return;
+      setSlots(next);
       setSlotsLoading(false);
     },
     [token, timezone],
@@ -85,6 +109,8 @@ export function ReschedulePanel({
       if (res.status === 409) {
         setToast(data?.error?.message ?? "That time was just booked.");
         setSelectedSlot(null);
+        slotsRequest.current += 1;
+        setSlotsLoading(false);
         setSlots((data?.refreshedSlots as Slot[]) ?? []);
         return;
       }
