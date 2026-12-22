@@ -125,15 +125,27 @@ export async function buildSlotQuery(
   const today = DateTime.fromJSDate(now)
     .setZone(eventType.hostTimezone)
     .startOf("day");
-  const scanStart = today.minus({ days: 2 }).toJSDate();
-  const scanEnd = today
-    .plus({ days: eventType.config.maxDaysAhead + 2 })
-    .toJSDate();
+  const scanStartDay = today.minus({ days: 2 });
+  const scanEndDay = today.plus({ days: eventType.config.maxDaysAhead + 2 });
+  const scanStart = scanStartDay.toJSDate();
+  const scanEnd = scanEndDay.toJSDate();
+  // Overrides and blackouts are keyed by host-local YYYY-MM-DD strings, which
+  // sort like dates. Only the days the engine can turn into a bookable slot
+  // matter (the day before today for midnight-crossing windows, up to the
+  // horizon), so past and far-future rows are not loaded on every request.
+  const dateRange = {
+    gte: scanStartDay.toISODate() ?? "",
+    lte: scanEndDay.toISODate() ?? "",
+  };
 
   const [rules, overrides, blackouts, bookings] = await Promise.all([
     prisma.availabilityRule.findMany({ where: { hostId: eventType.hostId } }),
-    prisma.dateOverride.findMany({ where: { hostId: eventType.hostId } }),
-    prisma.blackoutDate.findMany({ where: { hostId: eventType.hostId } }),
+    prisma.dateOverride.findMany({
+      where: { hostId: eventType.hostId, date: dateRange },
+    }),
+    prisma.blackoutDate.findMany({
+      where: { hostId: eventType.hostId, date: dateRange },
+    }),
     prisma.booking.findMany({
       where: {
         hostId: eventType.hostId,
