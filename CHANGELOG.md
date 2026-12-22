@@ -58,5 +58,10 @@ been tagged yet; everything below is the current, unreleased state of `main`.
   (`/dashboard?past=2`); upcoming bookings still show in full.
 - `docker compose` publishes Postgres (5432) and Mailpit (1025, 8025) on 127.0.0.1 only, so the
   dev database with its public password and the open mailbox are not reachable from the network.
+- A cancellation that races a reschedule of the same booking emails the time the booking was moved
+  to, not the time it had when the cancel started.
+- The Prisma CLI's `mysql2` (used only by Prisma Studio for MySQL) is overridden to a release
+  without the published advisory, and the test tooling's vite, parse5 and semver are refreshed to
+  patched releases.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main
