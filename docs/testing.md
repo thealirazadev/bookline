@@ -54,7 +54,8 @@ Postgres, not in application code:
   booking that its own buffers hide from the public lists, still hide other bookings, and answer
   410 once the booking is cancelled or has started.
 - Reschedule and cancel races - a cancel committed inside the caller's own status read makes the
-  reschedule (or a second cancel) fail with `BOOKING_NOT_ACTIONABLE`.
+  reschedule (or a second cancel) fail with `BOOKING_NOT_ACTIONABLE`, and a reschedule committed
+  inside a cancel's read leaves the cancellation naming the new time.
 - ics pipeline - one UID with SEQUENCE 0, 1, 2, 3 and METHOD flipping to CANCEL across create,
   reschedule, reschedule, cancel.
 - Reminder delivery - concurrent runs send exactly one email, a sent reminder is never resent, a

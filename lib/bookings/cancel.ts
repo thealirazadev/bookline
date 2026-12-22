@@ -58,8 +58,10 @@ export async function cancelBooking(
       icsUid: updated.icsUid,
       icsSequence: updated.icsSequence,
       eventTypeName: booking.eventType.name,
-      startUtc: booking.startUtc,
-      endUtc: booking.endUtc,
+      // The updated row, not the earlier read: a reschedule that commits in
+      // between moves the booking, and the cancellation must name that time.
+      startUtc: updated.startUtc,
+      endUtc: updated.endUtc,
       invitee: {
         name: booking.inviteeName,
         email: booking.inviteeEmail,

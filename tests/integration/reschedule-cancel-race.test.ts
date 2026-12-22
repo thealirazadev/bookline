@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import { cancelBooking } from "@/lib/bookings/cancel";
+import { sendMail } from "@/lib/email/mailer";
 import { rescheduleBooking } from "@/lib/bookings/reschedule";
 import { prisma } from "@/lib/db";
 import {
@@ -94,6 +95,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   race.armed = false;
   race.onRead = null;
+  vi.mocked(sendMail).mockClear();
   await prisma.booking.deleteMany({ where: { hostId } });
 });
 
@@ -190,5 +192,45 @@ describe("cancel vs concurrent cancel", () => {
     expect(row.status).toBe("cancelled");
     expect(row.cancelledBy).toBe("host");
     expect(row.icsSequence).toBe(1);
+  });
+});
+
+describe("cancel vs concurrent reschedule", () => {
+  it("names the rescheduled time in the cancellation sent after it", async () => {
+    const now = new Date();
+    const [current, target] = await openSlots(now, 2);
+    const id = await createConfirmed(current);
+
+    // The reschedule commits inside the cancel's status read, so the cancel
+    // holds the old start but updates the moved booking.
+    race.onRead = async (bookingId) => {
+      await rescheduleBooking(
+        bookingId,
+        { startUtc: target, timezone: "UTC" },
+        now,
+      );
+    };
+    race.armed = true;
+
+    await cancelBooking(id, { cancelledBy: "invitee" }, now);
+
+    const row = await prisma.booking.findUniqueOrThrow({ where: { id } });
+    expect(row.status).toBe("cancelled");
+    expect(row.startUtc.toISOString()).toBe(new Date(target).toISOString());
+
+    const ics = (start: string) =>
+      `DTSTART:${DateTime.fromISO(start, { zone: "utc" }).toFormat("yyyyLLdd'T'HHmmss'Z'")}`;
+    const cancellations = vi
+      .mocked(sendMail)
+      .mock.calls.map(([mail]) => mail)
+      .filter((mail) =>
+        mail.attachments?.[0]?.content.includes("METHOD:CANCEL"),
+      );
+    expect(cancellations).toHaveLength(2);
+    for (const mail of cancellations) {
+      const content = mail.attachments![0]!.content;
+      expect(content).toContain(ics(target));
+      expect(content).not.toContain(ics(current));
+    }
   });
 });
