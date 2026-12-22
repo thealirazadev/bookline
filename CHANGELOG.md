@@ -63,5 +63,13 @@ been tagged yet; everything below is the current, unreleased state of `main`.
 - The Prisma CLI's `mysql2` (used only by Prisma Studio for MySQL) is overridden to a release
   without the published advisory, and the test tooling's vite, parse5 and semver are refreshed to
   patched releases.
+- The booking and reschedule pickers show only the newest answer for the chosen day and month; a
+  slow, older answer could list another day's times under the selected date. The reschedule picker
+  also stops loading when a request fails instead of spinning forever.
+- Sign-in and sign-out posts to Auth.js are capped at 16 KB before Auth.js reads them.
+- Adding a blackout twice, deleting a blackout, override or event type twice, or deleting an event
+  type that just got a booking answers 400, 404 or 409 instead of a 500.
+- Availability requests load only the overrides and blackouts inside the days they can offer,
+  not a host's whole history.
 
 [Unreleased]: https://github.com/thealirazadev/bookline/commits/main
