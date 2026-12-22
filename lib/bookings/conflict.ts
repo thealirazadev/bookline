@@ -50,3 +50,23 @@ export function isUniqueViolation(error: unknown, constraint: string): boolean {
     JSON.stringify(error.meta ?? {}).includes(constraint)
   );
 }
+
+// A foreign key refused the write (P2003), e.g. deleting a row that another
+// table still references under ON DELETE RESTRICT. Pass the constraint name,
+// e.g. `Booking_eventTypeId_fkey`; like unique violations, the pg adapter
+// reports it in the message or in `meta` depending on the path.
+export function isForeignKeyViolation(
+  error: unknown,
+  constraint: string,
+): boolean {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    error.code !== "P2003"
+  ) {
+    return false;
+  }
+  return (
+    error.message.includes(constraint) ||
+    JSON.stringify(error.meta ?? {}).includes(constraint)
+  );
+}

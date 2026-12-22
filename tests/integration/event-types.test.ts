@@ -1,5 +1,16 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { PATCH as updateEventType } from "@/app/api/event-types/[id]/route";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import {
+  DELETE as deleteEventType,
+  PATCH as updateEventType,
+} from "@/app/api/event-types/[id]/route";
 import { POST as createEventType } from "@/app/api/event-types/route";
 import { prisma } from "@/lib/db";
 import { getSessionHost } from "@/lib/queries/host";
@@ -179,5 +190,72 @@ describe("event type slug clashes", () => {
       where: { id: other.id },
     });
     expect(stored.slug).toBe(`${SLUG_PREFIX}other`);
+  });
+});
+
+describe("DELETE /api/event-types/[id]", () => {
+  function remove(id: string): Promise<Response> {
+    return deleteEventType(
+      new Request(`http://localhost/api/event-types/${id}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id }) },
+    );
+  }
+
+  it("deletes an event type with no bookings, then answers 404", async () => {
+    const created = await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}gone`), hostId },
+    });
+    expect((await remove(created.id)).status).toBe(200);
+    expect((await remove(created.id)).status).toBe(404);
+  });
+
+  it("refuses with 409 while a booking still points at it", async () => {
+    const created = await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}booked`), hostId },
+    });
+    const start = new Date("2031-01-06T10:00:00Z");
+    const end = new Date("2031-01-06T10:30:00Z");
+    const booking = await prisma.booking.create({
+      data: {
+        hostId,
+        eventTypeId: created.id,
+        inviteeName: "Ada",
+        inviteeEmail: "ada@example.com",
+        inviteeTimezone: "UTC",
+        startUtc: start,
+        endUtc: end,
+        blockStartUtc: start,
+        blockEndUtc: end,
+        status: "cancelled",
+        icsUid: `itest-et-${Date.now()}@bookline`,
+      },
+    });
+    try {
+      const res = await remove(created.id);
+      expect(res.status).toBe(409);
+      const body = (await res.json()) as { error: { message: string } };
+      expect(body.error.message).toBe(
+        "This event type has bookings. Deactivate it instead.",
+      );
+      expect(await prisma.eventType.count({ where: { id: created.id } })).toBe(
+        1,
+      );
+    } finally {
+      await prisma.booking.delete({ where: { id: booking.id } });
+    }
+  });
+
+  it("answers concurrent deletes of one event type with a 200 and a 404", async () => {
+    const created = await prisma.eventType.create({
+      data: { ...fields(`${SLUG_PREFIX}twice`), hostId },
+    });
+    const statuses = (
+      await Promise.all([remove(created.id), remove(created.id)])
+    )
+      .map((res) => res.status)
+      .sort();
+    expect(statuses).toEqual([200, 404]);
   });
 });

@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { isUniqueViolation } from "@/lib/bookings/conflict";
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from "@/lib/bookings/conflict";
 import { prisma } from "@/lib/db";
 import {
   ApiError,
@@ -20,6 +23,8 @@ import { getSessionHost } from "@/lib/queries/host";
 import { eventTypePatchSchema } from "@/lib/validation/eventType";
 import { zodToFields } from "@/lib/validation/common";
 import { HOST_BODY_LIMIT, readJsonBody } from "@/lib/http/body";
+
+const BOOKING_EVENT_TYPE_FK = "Booking_eventTypeId_fkey";
 
 export async function PATCH(
   request: Request,
@@ -86,22 +91,23 @@ export async function DELETE(
     if (!host) throw unauthorized();
 
     const { id } = await params;
-    const existing = await getEventTypeById(id, host.id);
-    if (!existing) throw notFound();
-
-    const bookingCount = await prisma.booking.count({
-      where: { eventTypeId: id },
+    // One host-scoped statement, with the bookings foreign key (ON DELETE
+    // RESTRICT) as the authority: a booking made, or a delete finished, after
+    // any earlier read still gets the 409 or 404 below, never a 500.
+    const { count } = await prisma.eventType.deleteMany({
+      where: { id, hostId: host.id },
     });
-    if (bookingCount > 0) {
-      throw new ApiError("VALIDATION_ERROR", {
-        status: 409,
-        message: "This event type has bookings. Deactivate it instead.",
-      });
-    }
-
-    await prisma.eventType.delete({ where: { id } });
+    if (count === 0) throw notFound();
     return NextResponse.json({ deleted: true });
   } catch (error) {
+    if (isForeignKeyViolation(error, BOOKING_EVENT_TYPE_FK)) {
+      return errorResponse(
+        new ApiError("VALIDATION_ERROR", {
+          status: 409,
+          message: "This event type has bookings. Deactivate it instead.",
+        }),
+      );
+    }
     return handleRouteError(error, "api.event-types.delete");
   }
 }
