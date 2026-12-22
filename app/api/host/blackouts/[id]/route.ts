@@ -12,13 +12,12 @@ export async function DELETE(
     if (!host) throw unauthorized();
 
     const { id } = await params;
-    const existing = await prisma.blackoutDate.findFirst({
+    // One statement scoped to the host: a row that is missing, someone
+    // else's, or removed by a concurrent delete is a 404, never a 500.
+    const { count } = await prisma.blackoutDate.deleteMany({
       where: { id, hostId: host.id },
-      select: { id: true },
     });
-    if (!existing) throw notFound();
-
-    await prisma.blackoutDate.delete({ where: { id } });
+    if (count === 0) throw notFound();
     return NextResponse.json({ deleted: true });
   } catch (error) {
     return handleRouteError(error, "api.host.blackouts.delete");
